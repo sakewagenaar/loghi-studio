@@ -31,6 +31,12 @@ second reading is a folder <cache>/second/<collection>/<book>/page/ with PageXML
 read by another model), else the text the book had before it was read again (page/<scan>.xml.bak). The order
 "differ" goes through the lines the two read differently, the smallest difference first; the reader sees
 both texts and decides on the scan. A second reading is never a training line by itself.
+
+A proposal goes one step further: tools_readers_combine.py lays several readings of a scan (Loghi, a second
+Loghi reading, Transkribus, a language model) side by side and votes per word. The outcome is a file
+<cache>/proposal/<collection>/<book>/<scan>.json with, per line id, the proposed text and the words the
+readers did not agree on. The order "proposal" goes through the lines that have one; the reader sees the
+proposal with the doubtful words marked and decides on the scan. A proposal is never a training line by itself.
 """
 import hashlib
 import json
@@ -128,6 +134,8 @@ class Corrections:
         self._other = {}            # (collection, book, scan) -> (stamps, {line number: text of the second reading})
         self._diff = {}             # (collection, book) -> (stamps, [(share that differs, scan, line number, line id)])
         self._second_books = {}     # collection -> (time, {book: "other" or "before"})
+        self.proposal_dir = self.second_dir.parent / "proposal"
+        self._prop = {}             # (collection, book, scan) -> (file stamp, {line id: proposal})
         self.job = {"running": False, "collection": None, "state": None, "message": "", "finished": None}
         self.auto_backup = False    # switched on by server.main() on the own computer
         self.backup_state = {"time": None, "ok": None, "message": ""}
@@ -389,7 +397,7 @@ class Corrections:
                 for k in total:
                     total[k] = max(total[k], c[k]) if k == "last" else total[k] + c[k]
         return {"books": books, "total": total, "private": bool(col.get("private")), "charset": self.charset(),
-                "index": bool(self._index(cid)), "second": self.second_books(cid),
+                "index": bool(self._index(cid)), "second": self.second_books(cid), "proposal": self.proposal_books(cid),
                 "backup": dict(self.backup_state) if self.auto_backup and self._repo()[0] else None}
 
     def charset(self):
@@ -443,7 +451,8 @@ class Corrections:
 
         order "page": in reading order through the book. order "unsure": the lines Loghi is least sure of
         first, through the whole book. order "names": lines with a name of the index that was nearly read right.
-        order "differ": lines that the second reading reads differently, the smallest difference first."""
+        order "differ": lines that the second reading reads differently, the smallest difference first.
+        order "proposal": lines that have a proposal made from several readings, in reading order."""
         if scan and not re.fullmatch(self.srv.NAME_RE, scan):
             raise KeyError("invalid scan name")
         scans = [s["id"] for s in self.srv.list_scans(cid, vol) if s["txt"]]
@@ -474,6 +483,17 @@ class Corrections:
             for share, s, ln, lid in rows:
                 if (s, lid) not in done and (after is None or (share, s, ln) > after):
                     return {"scan": s, "n": ln}
+            return None
+        if order == "proposal":
+            for s in scans[scans.index(scan) if scan in scans else 0:]:
+                by_id = self._proposal_lines(cid, vol, s)
+                if not by_id:
+                    continue
+                for ln, lid, conf, size, _ in self._scan_lines(cid, vol, s):
+                    if s == scan and ln <= n:
+                        continue
+                    if lid in by_id and (s, lid) not in done:
+                        return {"scan": s, "n": ln}
             return None
         if order != "page":
             raise ValueError("Unknown order.")
@@ -712,6 +732,60 @@ class Corrections:
         rows.sort()
         self._diff[(cid, vol)] = (stamps, rows)
         return rows
+
+    # ------------------------------------------------------------ a proposal made from several readings
+    def proposal_books(self, cid):
+        """{book: number of scans that have a proposal} for a collection."""
+        out = {}
+        try:
+            with os.scandir(self.proposal_dir / cid) as it:
+                for e in it:
+                    if e.is_dir() and re.fullmatch(self.srv.NAME_RE, e.name):
+                        with os.scandir(e.path) as files:
+                            n = sum(1 for f in files if f.name.endswith(".json"))
+                        if n:
+                            out[e.name] = n
+        except OSError:
+            pass
+        return out
+
+    def _proposal_lines(self, cid, vol, scan):
+        """{line id: {"text", "words", "doubt"}} of the proposal for a scan, or {}."""
+        f = self.proposal_dir / cid / vol / f"{scan}.json"
+        stamp = self._stamp(f)
+        if stamp is None:
+            return {}
+        key = (cid, vol, scan)
+        hit = self._prop.get(key)
+        if hit and hit[0] == stamp:
+            return hit[1]
+        out = {}
+        try:
+            lines = json.loads(f.read_text(encoding="utf-8")).get("lines") or {}
+            for lid, l in lines.items():
+                words = [str(w) for w in l.get("words") or str(l.get("text") or "").split(" ") if str(w).strip()]
+                text = " ".join(words)
+                if not text or len(text) > MAX_TEXT:
+                    continue
+                doubt = [{"at": int(d["at"]), "word": str(d.get("word") or ""),
+                          "readers": {str(r): str(t) for r, t in (d.get("readers") or {}).items()}}
+                         for d in l.get("doubt") or [] if isinstance(d, dict) and 0 <= int(d.get("at", -1)) < len(words)]
+                out[str(lid)] = {"text": text, "words": words, "doubt": doubt}
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):  # a damaged file: no proposal for this scan
+            out = {}
+        self._prop[key] = (stamp, out)
+        return out
+
+    def proposal(self, cid, vol, scan):
+        """The proposals for the lines of a scan: {"lines": {line number: {"text", "words", "doubt"}}}."""
+        if not re.fullmatch(self.srv.NAME_RE, scan or ""):
+            raise KeyError("invalid scan name")
+        self._file(cid, vol)
+        by_id = self._proposal_lines(cid, vol, scan)
+        if not by_id:
+            return {"lines": {}}
+        page = self.srv.read_page(cid, vol, scan, raw=True)
+        return {"lines": {str(l["n"]): by_id[l["id"]] for l in page["lines"] if l.get("id") in by_id}}
 
     # ------------------------------------------------------------ the training set
     def export_state(self, cid=None):

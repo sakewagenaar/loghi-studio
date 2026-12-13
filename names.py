@@ -78,14 +78,19 @@ class Prices:
     often on pages where a likeness can only be chance (second number). A change that belongs to reading
     errors is cheap, a change that is mostly chance (a dropped letter) is dear, a neutral one costs 1.
     Keys: kind|from|to|place with place ^ (start of the word), $ (end), - (in between) or * (anywhere),
-    and the kind alone (sub, del, ins) for all changes of that kind together."""
+    and the kind alone (sub, del, ins) for all changes of that kind together.
+    "manual" holds changes found by reading scans that the learned counts miss (for example a capital E that
+    Loghi reads as K); they replace the learned numbers for the same key and survive a new learning run."""
 
     def __init__(self, data, a=0.25, low=0.3, high=2.0):
         self.counts = {tuple(k.split("|")): (v[0], v[1]) for k, v in data["counts"].items()}
+        for k, v in data.get("manual", {}).items():
+            self.counts[tuple(k.split("|"))] = (v[0], v[1])
         self.min = data.get("min", 20)
         self.a, self.low, self.high = a, low, high
         self._memo = {}
-        key = json.dumps([sorted(data["counts"].items()), self.min, a, low, high, LOOSE_BUDGET])
+        key = json.dumps([sorted(data["counts"].items()), sorted(data.get("manual", {}).items()), self.min, a, low,
+                          high, LOOSE_BUDGET])
         self.stamp = hashlib.sha1(key.encode("utf-8")).hexdigest()[:6]
 
     @classmethod

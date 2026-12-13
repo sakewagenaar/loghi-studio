@@ -32,7 +32,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "0.7.0-beta"
+VERSION = "0.8.0-beta"
 HERE = Path(__file__).resolve().parent
 PROJECTS = HERE.parent
 SETTINGS_DIR = Path(os.environ.get("LOGHI_STUDIO_SETTINGS", HERE / "settings"))
@@ -940,6 +940,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(CORR.index_names(q["c"], q["v"], q["s"]))
             if path == "/api/corrections/other":
                 return self.send_json(CORR.other(q["c"], q["v"], q["s"]))
+            if path == "/api/corrections/proposal":
+                return self.send_json(CORR.proposal(q["c"], q["v"], q["s"]))
             if path == "/api/hits" and q.get("src") == "old":
                 rows = load_hits(q["c"])
                 if q.get("v"):
@@ -1049,7 +1051,8 @@ class Handler(BaseHTTPRequestHandler):
                 added, errors = [], []
                 for b in d.get("books") or []:
                     try:
-                        added.append(QUEUE.add(d.get("collection"), b, d.get("model") or None, bool(d.get("retry_skipped")), int(d.get("enlarge") or 0)))
+                        added.append(QUEUE.add(d.get("collection"), b, d.get("model") or None, bool(d.get("retry_skipped")),
+                                               "auto" if d.get("enlarge") == "auto" else int(d.get("enlarge") or 0)))
                     except (KeyError, ValueError) as e:
                         errors.append(str(e).strip("'\""))
                 if not added:
@@ -1177,7 +1180,9 @@ def main():
         if not hosts or not accounts.users:
             raise SystemExit("Server mode needs LOGHI_HOSTS and at least one account (python auth.py <settings> <name> <role>).")
         srv = make_server(port, accounts, hosts, os.environ.get("LOGHI_BASE", "/"), os.environ.get("LOGHI_INSECURE") != "1")
-        COLL.hide_private = True    # scans for own use only are not shown to visitors (COLL exists after make_server)
+        # scans for own use only are not shown to visitors (COLL exists after make_server); LOGHI_SHOW_PRIVATE=1
+        # shows them anyway, for a server where only the owner has an account
+        COLL.hide_private = os.environ.get("LOGHI_SHOW_PRIVATE") != "1"
         print(f"Loghi-studio, server mode, port {port}, for {', '.join(hosts)}", flush=True)
     else:                                   # the reading queue and adding books only exist on the own computer
         srv = make_server(port)

@@ -1634,5 +1634,12 @@
    5,
    24
   ]
+ },
+ "manual_about": "Letter changes added by hand after reading the scans, because the learned counts miss them. sub|e|k|^: a capital E at the start of a word read as K (Het Bildt 13-07 inv. 093 scans 62 and 148, 1634-1635: Loghi 'Kelck Sijmens' for Eelck Sijmens; the same hand writes 'Ende' with this E). Added 29 Nov 2026.",
+ "manual": {
+  "sub|e|k|^": [
+   40,
+   2
+  ]
  }
 }

@@ -2,7 +2,10 @@
 
 Usage: python enlarge.py <book folder> <work folder> [factor=2]
 A scan that is already in the work folder is skipped, so the job can be started again.
+Factor 1 copies the scans as they are: scans that are large already (4,000 pixels or more on the longest side)
+are read at their own size, see readqueue.suggest_enlarge.
 """
+import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -16,6 +19,11 @@ def one(args):
     src, dst, factor = args
     if dst.exists():
         return 0
+    if factor == 1 and src.suffix.lower() in (".jpg", ".jpeg"):
+        tmp = dst.with_suffix(".part")
+        shutil.copyfile(src, tmp)
+        tmp.rename(dst)
+        return 1
     with Image.open(src) as im:
         im = im.convert("RGB")
         if factor > 1:

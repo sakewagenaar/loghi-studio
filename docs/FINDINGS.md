@@ -28,6 +28,7 @@ positions back afterwards, repaired this:
   354,643, that is 54 % more text.
 
 The reading queue of Loghi-studio can read a book enlarged.
+Section 6 says why this works and where it stops working.
 
 ## 2. Which reading model
 Forty indexed scans (41 deeds, 401 name words), all read enlarged twice on the same lines:
@@ -74,8 +75,69 @@ of work on rented cards (line finding 0.57 seconds a scan on an RTX 4000 Ada; re
 an RTX 2000 Ada, 100 a second on an RTX 3090), about 0.2 dollar. Fine-tuning on 36,712 lines took 41
 minutes an epoch on an A40. The scripts are in `runpod_jobs/` and `tools_runpod_*`.
 
+## 6. Why enlarging helps, and where it hurts
+Added 1 December 2026, after reading the source of Laypa, loghi-htr and loghi-tooling at 2.3.2.
+
+Why it helps. Laypa halves every scan before it looks for lines (`INPUT.SCALING_TEST 0.5` in the config of
+baseline2; the model was trained that way on scans of 300 dpi). loghi-tooling has fixed minimums in pixels
+(`DEFAULT_MINIMUM_INTERLINE_DISTANCE = 35`, `MINIMUM_XHEIGHT = 15`). Our scans of 1,600 to 3,000 dots wide
+have 30 to 60 dots between two lines, at or under those minimums. Enlarged twice they fit what both
+programs expect. A setting that follows the size of the writing, in place of fixed pixels, would do the
+same without the detour.
+
+Where it hurts. Scans from another source of about 5,700 dots wide, with about 90 dots between lines,
+were first read enlarged twice as well. Six of those scans read both ways with the same reading model:
+
+| read | lines | snippets | letters | mean confidence | line finder, seconds a scan |
+|---|---|---|---|---|---|
+| at the size of the scan | 401 | 43 | 11,374 | 0.823 | 10.6 |
+| enlarged twice | 504 | 130 | 11,232 | 0.819 | 46 |
+
+A snippet is a line shorter than 3 % of the width of the page. So on large scans enlarging cuts lines into
+pieces, adds no text and makes the line finder four times as slow. We saw no such loss on scans of 2,600
+and 3,000 dots. The reading queue now reads scans of 4,000 dots or more on the longest side as they are
+(`"enlarge": "auto"`), and smaller ones enlarged twice.
+
+Enlarging three times instead of twice, on 20 of the forty indexed scans: 1,698 lines against 1,648, and
+115 name words right against 120 of 202. No gain.
+
+## 7. The reading depends on which lines are read together
+The reading model (GLOBALISE 2023-08, loghi-htr 2.3.2) has no masking layer. loghi-htr reads the lines in
+groups of 32 and fills every line image up to the widest of its group (`padded_batch`, value -10). The
+model sees that filling, so what it reads in a line depends on the other lines of its group.
+
+The same 3,513 line images of the forty indexed scans, read in another grouping: 48 % of the lines got
+another text and 2.1 % of the letters differed. Name words of the index (401), and the seconds the
+reading step took on 14 processor threads:
+
+| grouping | right | nearly | missing | seconds |
+|---|---|---|---|---|
+| order of the folder (as Loghi does now) | 264 | 68 | 69 | 1,282 (partly on fewer threads) |
+| shuffled | 268 | 59 | 74 | 1,007 |
+| sorted by width | 259 | 71 | 71 | 800 |
+| sorted by width, at least 256 dots of filling | 256 | 73 | 72 | 941 |
+| every group filled up to the widest line of all | 262 | 70 | 69 | 1,670 |
+
+Taking, per line, the more confident reading of two runs gave 263 right.
+
+What we take from it:
+- Sorting the lines by width makes the reading step 1.3 to 1.6 times as fast on a processor, but did not
+  read better here (the two sorted runs are the lowest). We left the order as it is.
+- The spread of 256 to 268 comes from the grouping alone. A difference of one or two points between two
+  models on this sample (section 2) is within that noise.
+- A model trained with masking, or with the same filling as at reading time, should not have this. We did
+  not try that.
+
+## 8. Processor threads
+On a processor the line finder took about 2 seconds for every million dots it gets, and used 8 threads
+whatever was given (16 available; `OMP_NUM_THREADS` 14 or 16 made no difference: 10.6 seconds a scan each
+time). Threads above 8 only helped the reading step. Share of the time, scans enlarged twice, 14 threads:
+scans of 2,000 dots wide 29 % line finding and 64 % reading; 3,000 dots 42 % and 50 %; 5,700 dots 65 %
+and 27 %.
+
 ## Reservations
 - The samples are small. On 401 name words a difference of 3 points is 12 words.
 - One collection, one region, mostly hands of 1606 to 1639.
 - The measure counts names, not all letters, and has a ceiling that we did not measure.
 - Nobody else has repeated these measurements yet.
+- Sections 6 to 8 rest on six, twenty and forty scans, and each run was done once.

@@ -17,7 +17,16 @@ replaced when that scan is read again (after a failure, or on request); the file
 
 Reading again, enlarged: on a scan of a large page with small writing the line finder misses most lines.
 A queue item with "enlarge": 2 reads all scans of the book again from a copy that is twice as large; the
-coordinates in the PageXML are scaled back to the scan. The marker file lists the scans done this way.
+coordinates in the PageXML are scaled back to the scan. The marker file lists the scans done this way
+("enlarged") and, for every scan read here, the model that read it ("models"). Reading a book again, enlarged,
+with another model reads the scans this model has not read that way yet (a scan without a known model counts as
+read by another model).
+
+Enlarging only helps scans that are small for their writing. On scans that are large already (5,400 to 5,900
+pixels wide, FamilySearch) enlarging cut lines into pieces: on six scans of Menaldumadeel weesboek I 2 the same
+model gave 130 snippets of a line when enlarged twice against 43 at scan size, with the same confidence, and the
+line finder took four times as long (trial of 30 Nov 2026). So "enlarge": 1 reads a book again at the size of
+its scans, and "enlarge": "auto" chooses 1 or 2 from the size of the scans (suggest_enlarge).
 """
 import hashlib
 import json
@@ -48,10 +57,27 @@ def _copy_code():
 
 PREFIX = f"loghi-studio-{_copy_code()}-"     # so a second copy never clears away the containers of this one
 WORK_DIR = ".loghi-studio-work"
+LOCAL_WORK = Path(os.environ.get("LOGHI_STUDIO_CACHE") or Path(__file__).resolve().parent / "cache") / "work"
+
+
+def work_dir(book):
+    """The work folder for a book: next to its scans, or on this computer when the book is on a network share
+    (Docker cannot mount a network folder; since 25 Nov 2026 the scans are on the NAS)."""
+    try:
+        real = str(Path(book).resolve())
+    except OSError:
+        real = str(book)
+    if real.startswith("\\\\") or real.startswith("//"):
+        return LOCAL_WORK / hashlib.sha1(os.path.normcase(real).encode("utf-8")).hexdigest()[:12]
+    return Path(book) / WORK_DIR
+
+
 MARKER = ".loghi-studio.json"
 LINE_MODEL = "baseline2"
 OPEN_STATES = ("waiting", "running")
+LAPTOP_PROGRESS = "laptop_chain_voortgang.txt"     # output of tools_laptop_chain.py, in the cache folder
 NIGHT_HOURS = (23, 7)       # the night thread count applies from 23:00 to 07:00
+LARGE_SCAN = 4000           # longest side in pixels from which a scan is read at its own size ("auto")
 STEPS = {1: "finding the lines on the page", 2: "extracting the baselines", 3: "cutting out the lines",
          4: "reading the lines", 5: "merging text and reading order", 6: "writing the text files"}
 
@@ -94,11 +120,22 @@ def read_marker(book):
         return {}
 
 
+def replace_retry(src, dst, tries=20):
+    """os.replace, but wait when another program (a search, the virus scanner) holds the target for a moment."""
+    for attempt in range(tries):
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if attempt == tries - 1:
+                raise
+            time.sleep(3)
+
+
 def write_marker(book, data):
     p = Path(book) / MARKER
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, p)
+    replace_retry(tmp, p)
 
 
 def shrink_page(xml, factor):
@@ -122,7 +159,30 @@ def enlarge_scan(src, dst, factor):
         im.resize((im.width * factor, im.height * factor), Image.LANCZOS).save(dst, "JPEG", quality=92)
 
 
-def scan_state(book, img_ext=(".jpg", ".jpeg"), enlarge=0):
+def suggest_enlarge(book, img_ext=(".jpg", ".jpeg"), sample=9):
+    """The factor for reading a book again: 1 when its scans are large already, otherwise 2.
+
+    Looks at the size of a few scans spread over the book (only the header of the file is read). Scans of 2,000
+    to 3,000 pixels gained from enlarging twice; scans of 5,400 pixels and more lost by it (see the top of this file).
+    """
+    from PIL import Image
+    files = sorted(e.path for e in os.scandir(book) if e.is_file() and e.name.lower().endswith(img_ext))
+    if not files:
+        return 2
+    step = max(1, len(files) // sample)
+    sides = []
+    for f in files[::step][:sample]:
+        try:
+            with Image.open(f) as im:
+                sides.append(max(im.size))
+        except Exception:       # a scan that cannot be opened says nothing about the size of the others
+            continue
+    if not sides:
+        return 2
+    return 1 if sorted(sides)[len(sides) // 2] >= LARGE_SCAN else 2
+
+
+def scan_state(book, img_ext=(".jpg", ".jpeg"), enlarge=0, model=None):
     """What still has to be read in a book folder.
 
     Returns {"scans": {stem: file name}, "todo": [stems], "failed_before": [stems], "skipped": [stems]}.
@@ -141,10 +201,11 @@ def scan_state(book, img_ext=(".jpg", ".jpeg"), enlarge=0):
     marker = read_marker(book)
     given_up = marker.get("failed", {})
     todo, failed_before, skipped = [], [], []
-    if enlarge:     # read again, enlarged: everything that was not yet read this way
-        done = marker.get("enlarged", {})
+    if enlarge:     # read again, enlarged: everything that was not yet read this way (by this model)
+        done, by = marker.get("enlarged", {}), marker.get("models", {})
         for stem in sorted(scans):
-            (skipped if stem in given_up else todo if done.get(stem) != enlarge else []).append(stem)
+            again = done.get(stem) != enlarge or (model is not None and by.get(stem) != model)
+            (skipped if stem in given_up else todo if again else []).append(stem)
         return {"scans": scans, "todo": todo, "failed_before": [], "skipped": skipped}
     for stem in sorted(scans):
         if stem in given_up:
@@ -161,6 +222,35 @@ def scan_state(book, img_ext=(".jpg", ".jpeg"), enlarge=0):
                 todo.append(stem)
                 failed_before.append(stem)
     return {"scans": scans, "todo": todo, "failed_before": failed_before, "skipped": skipped}
+
+
+def laptop_books(cache_dir, max_age=3600):
+    """From the laptop chain's progress file: (book it is reading now or None, set of books it has started).
+
+    Books are (collection, book) pairs. 'Now' only counts while the file changed in the last `max_age` seconds
+    (the chain writes a line after every chunk of scans)."""
+    f = Path(cache_dir) / LAPTOP_PROGRESS
+    try:
+        st = f.stat()
+        with open(f, "rb") as fh:
+            text = fh.read().decode("utf-8", "replace")
+    except OSError:
+        return None, set()
+    now, seen = None, set()
+    for line in text.splitlines():
+        m = re.match(r"\d\d-\d\d \d\d:\d\d (start|done) ([^/\s]+)/(\S+)", line)
+        if m:
+            key = (m[2], m[3])
+            if m[1] == "start":
+                now = key
+                seen.add(key)
+            elif now == key:
+                now = None
+        elif line.startswith("ALLES KLAAR"):
+            now = None
+    if time.time() - st.st_mtime > max_age:
+        now = None
+    return now, seen
 
 
 # ---------------------------------------------------------------- Docker
@@ -268,7 +358,10 @@ class Queue:
     def __init__(self, srv, settings_dir, cache_dir, engine=None):
         self.srv = srv
         self.file = Path(settings_dir) / "queue.json"
+        self.cache_dir = Path(cache_dir)
         self.log_dir = Path(cache_dir) / "logs"
+        self._synced = 0.0          # last time the open items were compared with their book folders
+        self._sync_cache = {}
         self.engine = engine or DockerEngine()
         self.lock = threading.RLock()
         self.wake = threading.Event()
@@ -333,7 +426,75 @@ class Queue:
             return next((it["state"] for it in self.data["items"]
                          if it["collection"] == cid and it["book"] == book and it["state"] in OPEN_STATES), None)
 
+    def sync_outside(self, force=False):
+        """Bring the items that are not running in line with their book folders.
+
+        Scans can be read outside this queue (by the laptop chain, or by another item of the same book). A waiting
+        item whose book has nothing left becomes 'done'; one that is partly read shows how far it is, and says so
+        while the laptop is reading it. A failed or stopped item whose book was read completely later also
+        becomes 'done'. Runs at most once a minute unless forced."""
+        if not force and time.time() - self._synced < 60:
+            return False
+        self._synced = time.time()
+        lap_now, lap_seen = laptop_books(self.cache_dir)
+        with self.lock:
+            items = [it for it in self.data["items"] if it["state"] in ("waiting", "failed", "stopped")]
+        changed = False
+        for it in items:
+            cid, name = it["collection"], it["book"]
+            try:
+                book = Path(self.srv.vol_path(cid, name))
+            except Exception:
+                continue
+            enlarge = it.get("enlarge") or 0
+            key = (enlarge, it.get("model")) + tuple(self._mtime(p) for p in (book, book / "txt", book / "page",
+                                                                               book / MARKER))
+            hit = self._sync_cache.get(it["id"])
+            if hit and hit[0] == key:
+                st = hit[1]
+            else:
+                try:
+                    st = scan_state(book, enlarge=enlarge, model=it.get("model"))
+                except OSError:
+                    continue
+                self._sync_cache[it["id"]] = (key, st)
+            left = len(st["todo"])
+            on_laptop = lap_now == (cid, name)
+            by = "on the laptop" if (cid, name) in lap_seen else "outside this queue"
+            with self.lock:
+                if it["state"] not in ("waiting", "failed", "stopped"):
+                    continue
+                total = max(it.get("total") or 0, left)
+                if left == 0 and not on_laptop:
+                    if st["skipped"] and it["state"] != "waiting":
+                        continue
+                    if not st["skipped"]:
+                        (book / "txt").mkdir(exist_ok=True)
+                        (book / "txt" / ".done").touch()
+                    read = total - len(st["skipped"])
+                    msg = f"Done {by}: {read} scan{'s' if read != 1 else ''} read."
+                    if st["skipped"]:
+                        msg += f" {len(st['skipped'])} skipped earlier (failed twice)."
+                    it.update(state="done", total=total, done=total, step=None, message=msg,
+                              finished=self._mtime(book / "txt") or time.time())
+                    changed = True
+                elif it["state"] == "waiting":
+                    done = total - left
+                    if on_laptop:
+                        msg = f"Being read on the laptop: {done} of {total} scans read."
+                    elif done:
+                        msg = f"Partly read {by}: {done} of {total} scans read; the rest is read here."
+                    else:
+                        msg = it.get("message")
+                    if (done, msg) != (it.get("done"), it.get("message")):
+                        it.update(total=total, done=done, message=msg)
+                        changed = True
+        if changed:
+            self.save()
+        return changed
+
     def public(self):
+        self.sync_outside()
         with self.lock:
             rate = self.data.get("rate")
             t = time.time()
@@ -404,9 +565,11 @@ class Queue:
             marker = read_marker(book_dir)
             if marker.pop("failed", None):
                 write_marker(book_dir, marker)
-        if enlarge not in (0, 2, 3):
-            raise ValueError("enlarge must be 0, 2 or 3.")
-        st = scan_state(book_dir, enlarge=enlarge)
+        if enlarge == "auto":
+            enlarge = suggest_enlarge(book_dir)
+        if enlarge not in (0, 1, 2, 3):
+            raise ValueError("enlarge must be 0, 1, 2, 3 or auto.")
+        st = scan_state(book_dir, enlarge=enlarge, model=model)
         if not st["todo"]:
             raise ValueError(f"Book {book} has no unread scans.")
         item = {"id": uuid.uuid4().hex[:10], "collection": cid, "book": book, "model": model, "state": "waiting",
@@ -414,7 +577,7 @@ class Queue:
                 "total": len(st["todo"]), "done": 0, "failed": [], "step": None, "added": time.time(),
                 "started": None, "finished": None,
                 "message": f"Waiting. {len(st['todo'])} scan{'s' if len(st['todo']) != 1 else ''} to read"
-                           + (" again, enlarged" if enlarge else "")
+                           + (" again, enlarged" if enlarge > 1 else " again, at the size of the scan" if enlarge else "")
                            + (f", of which {len(st['failed_before'])} failed in an earlier run." if st["failed_before"] else ".")}
         with self.lock:
             self.data["items"].append(item)
@@ -546,14 +709,14 @@ class Queue:
 
     def _read(self, it, book, stems, files, log, label):
         """Run the Loghi steps on these scans. Returns (good stems, bad stems)."""
-        work = book / WORK_DIR
+        work = work_dir(book)
         shutil.rmtree(work, ignore_errors=True)
         (work / "tmp" / "imagesnippets").mkdir(parents=True)
         (work / "tmp" / "output").mkdir()
         factor = it.get("enlarge") or 0
         for stem in stems:
             src, dst = book / files[stem], work / files[stem]
-            if factor:
+            if factor > 1:
                 enlarge_scan(src, dst, factor)
                 continue
             try:
@@ -585,7 +748,7 @@ class Queue:
             for stem in stems:
                 xml = work / "page" / f"{stem}.xml"
                 try:
-                    if factor:
+                    if factor > 1:
                         shrink_page(xml, factor)
                     lines, read, text = page_lines(xml)
                 except (OSError, ET.ParseError):
@@ -596,15 +759,17 @@ class Queue:
                     continue
                 dest = book / "page" / f"{stem}.xml"
                 if dest.exists():
-                    os.replace(dest, dest.with_suffix(".xml.bak"))
+                    replace_retry(dest, dest.with_suffix(".xml.bak"))
                 shutil.move(str(xml), str(dest))
                 tmp = book / "txt" / f"{stem}.txt.part"
                 tmp.write_text(text, encoding="utf-8")
-                os.replace(tmp, book / "txt" / f"{stem}.txt")
+                replace_retry(tmp, book / "txt" / f"{stem}.txt")
                 good.append(stem)
-            if factor and good:
+            if good:
                 marker = read_marker(book)
-                marker.setdefault("enlarged", {}).update({s: factor for s in good})
+                if factor:
+                    marker.setdefault("enlarged", {}).update({s: factor for s in good})
+                marker.setdefault("models", {}).update({s: it["model"] for s in good})
                 write_marker(book, marker)
         shutil.rmtree(work, ignore_errors=True)
         if failed_step is not None:
@@ -627,7 +792,7 @@ class Queue:
         final, message = "done", ""
         try:
             book = self.srv.vol_path(cid, book_name)
-            st = scan_state(book, enlarge=it.get("enlarge") or 0)
+            st = scan_state(book, enlarge=it.get("enlarge") or 0, model=it["model"])
             files, todo = st["scans"], st["todo"]
             total = max(it.get("total") or 0, (it.get("done") or 0) + len(todo))
             self._set(it, total=total, done=total - len(todo))
@@ -667,7 +832,7 @@ class Queue:
                 marker = read_marker(book)
                 marker.setdefault("failed", {}).update({s: time.strftime("%Y-%m-%d") for s in given_up})
                 write_marker(book, marker)
-            st = scan_state(book, enlarge=it.get("enlarge") or 0)
+            st = scan_state(book, enlarge=it.get("enlarge") or 0, model=it["model"])
             if not st["todo"] and not st["skipped"]:
                 (book / "txt").mkdir(exist_ok=True)
                 (book / "txt" / ".done").touch()
@@ -681,7 +846,7 @@ class Queue:
         except Exception as e:  # keep the queue alive
             final, message = "failed", f"Failed: {str(e).strip(chr(39) + chr(34))}"
         try:
-            shutil.rmtree(self.srv.COLL.root(cid) / book_name / WORK_DIR, ignore_errors=True)
+            shutil.rmtree(work_dir(self.srv.COLL.root(cid) / book_name), ignore_errors=True)
         except Exception:
             pass
         self.cancelled.discard(it["id"])
@@ -693,10 +858,16 @@ class Queue:
 
     def run_pending(self):
         while True:
+            try:
+                self.sync_outside(force=True)
+            except Exception:
+                pass
+            lap_now = laptop_books(self.cache_dir)[0]     # the book the laptop reads now is left to the laptop
             with self.lock:
                 if self.data["paused"]:
                     return
-                it = next((x for x in self.data["items"] if x["state"] == "waiting"), None)
+                it = next((x for x in self.data["items"] if x["state"] == "waiting"
+                           and (x["collection"], x["book"]) != lap_now), None)
             if it is None:
                 return
             self._run_item(it)

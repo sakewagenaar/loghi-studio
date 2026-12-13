@@ -666,7 +666,59 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(readqueue.read_marker(book)["enlarged"], {"000001": 2, "000002": 2, "000003": 2})
         self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge=2))[0], 400)   # all done this way
         self.assertEqual(readqueue.scan_state(book)["todo"], [])
+        self.assertEqual(readqueue.read_marker(book)["models"], {"000001": "m1", "000002": "m1", "000003": "m1"})
+        code, r = self.call("/api/queue", "POST", dict(body, enlarge=2, model="m2"))   # another model: all again
+        self.assertEqual((code, r["added"][0]["total"]), (201, 3))
+        Q.run_pending()
+        self.assertEqual(set(readqueue.read_marker(book)["models"].values()), {"m2"})
+        self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge=2, model="m2"))[0], 400)
         self.drop_book("big")
+
+    def test_queue_reads_again_at_scan_size(self):
+        from PIL import Image
+        Q, E = self.queue_setup(), self.engine
+        book = self.make_book("large", 2)
+        for f in book.glob("*.jpg"):
+            Image.new("RGB", (10, 8), "white").save(f)
+        body = {"collection": "proef", "books": ["large"], "model": "m1"}
+        self.call("/api/queue", "POST", body)
+        Q.run_pending()
+        seen = []
+        run, limit = E.run, readqueue.LARGE_SCAN
+        def spy(name, image, opts, cmd, work, cpus, log):
+            if name.endswith("-lines"):
+                seen.extend(Image.open(f).size for f in Path(work).glob("*.jpg"))
+            return run(name, image, opts, cmd, work, cpus, log)
+        E.run = spy
+        try:
+            code, r = self.call("/api/queue", "POST", dict(body, enlarge=1, model="m2"))   # again, not enlarged
+            self.assertEqual((code, r["added"][0]["total"], r["added"][0]["enlarge"]), (201, 2, 1))
+            self.assertIn("at the size of the scan", r["added"][0]["message"])
+            Q.run_pending()
+            self.assertEqual(seen, [(10, 8)] * 2)                                # Loghi saw the scans at their own size
+            xml = (book / "page" / "000001.xml").read_text(encoding="utf-8")
+            self.assertIn('points="1,1 9,1 9,9 1,9"', xml)                       # coordinates left as they are
+            self.assertIn('imageWidth="10"', xml)
+            self.assertTrue((book / "page" / "000001.xml.bak").exists())
+            marker = readqueue.read_marker(book)
+            self.assertEqual(marker["enlarged"], {"000001": 1, "000002": 1})
+            self.assertEqual(set(marker["models"].values()), {"m2"})
+            self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge=1, model="m2"))[0], 400)   # done this way
+            # "auto": small scans are enlarged twice, scans that are large already are read at their own size
+            self.assertEqual(readqueue.suggest_enlarge(book), 2)
+            self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge="car"))[0], 400)
+            readqueue.LARGE_SCAN = 10
+            self.assertEqual(readqueue.suggest_enlarge(book), 1)
+            code, r = self.call("/api/queue", "POST", dict(body, enlarge="auto"))
+            self.assertEqual((code, r["added"][0]["enlarge"], r["added"][0]["total"]), (201, 1, 2))
+            readqueue.LARGE_SCAN = limit
+            self.call("/api/queue/" + r["added"][0]["id"], "DELETE")
+            code, r = self.call("/api/queue", "POST", dict(body, enlarge="auto"))
+            self.assertEqual((code, r["added"][0]["enlarge"]), (201, 2))
+            self.call("/api/queue/" + r["added"][0]["id"], "DELETE")
+        finally:
+            E.run, readqueue.LARGE_SCAN = run, limit
+        self.drop_book("large")
 
     def test_queue_step_failure_is_narrowed_down(self):
         Q, E = self.queue_setup(chunk=4), self.engine
@@ -1272,6 +1324,38 @@ class ServerTest(unittest.TestCase):
         finally:
             self.call("/api/collections/proef", "PUT", {"index": ""})
         self.assertIsNone(self.call("/api/corrections/next?c=proef&v=0001&order=names")[1]["next"])
+
+    def test_corrections_proposal(self):
+        # a proposal made from several readings: shown per line, with the words the readers did not agree on
+        import shutil
+        corr = server.CORR
+        folder = corr.proposal_dir / "proef" / "0001"
+        self.assertEqual(self.call("/api/corrections?c=proef")[1]["proposal"], {})
+        self.assertEqual(self.call("/api/corrections/proposal?c=proef&v=0001&s=000001")[1], {"lines": {}})
+        self.assertIsNone(self.call("/api/corrections/next?c=proef&v=0001&order=proposal")[1]["next"])
+        lines = [l for l in self.call("/api/page?c=proef&v=0001&s=000001")[1]["lines"] if l.get("id")]
+        second = lines[1]
+        folder.mkdir(parents=True)
+        try:
+            (folder / "000001.json").write_text(json.dumps({"lines": {
+                second["id"]: {"text": "Aeffke Claesen dochter", "words": ["Aeffke", "Claesen", "dochter"],
+                               "doubt": [{"at": 1, "word": "Claesen", "readers": {"Loghi": "Claeses", "Opus": "Claesen?"}},
+                                         {"at": 9, "word": "weg", "readers": {}}]},
+                "no-such-line": {"text": "niets"}}}), encoding="utf-8")
+            self.assertEqual(self.call("/api/corrections?c=proef")[1]["proposal"], {"0001": 1})
+            got = self.call("/api/corrections/proposal?c=proef&v=0001&s=000001")[1]["lines"]
+            self.assertEqual(list(got), [str(second["n"])])
+            self.assertEqual(got[str(second["n"])]["text"], "Aeffke Claesen dochter")
+            self.assertEqual(got[str(second["n"])]["doubt"], [{"at": 1, "word": "Claesen", "readers": {"Loghi": "Claeses", "Opus": "Claesen?"}}])
+            self.assertEqual(self.call("/api/corrections/next?c=proef&v=0001&order=proposal")[1]["next"], {"scan": "000001", "n": second["n"]})
+            self.assertIsNone(self.call(f"/api/corrections/next?c=proef&v=0001&order=proposal&s=000001&n={second['n']}")[1]["next"])
+            self.assertEqual(self.call("/api/corrections/proposal?c=proef&v=0001&s=..%2Fx")[0], 400)
+            (folder / "000001.json").write_text("{damaged", encoding="utf-8")        # a damaged file: no proposal
+            corr._prop.clear()
+            self.assertEqual(self.call("/api/corrections/proposal?c=proef&v=0001&s=000001")[1], {"lines": {}})
+        finally:
+            shutil.rmtree(corr.proposal_dir / "proef", ignore_errors=True)
+            corr._prop.clear()
 
     def test_corrections_two_readers(self):
         # a second reading of the same lines: the lines the two read differently, the smallest difference first

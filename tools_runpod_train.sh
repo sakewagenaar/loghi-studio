@@ -52,9 +52,10 @@ cat > "$TARGET/$NAME/README.txt" <<EOF
 $NAME
 Loghi-htr model, fine-tuned on $(date +%Y-%m-%d) with Loghi-studio (tools_runpod_train.sh).
 
-Base model: $(basename "$BASE") = GLOBALISE Loghi Handwritten Text Recognition Model, August 2023,
-Rutger van Koert, Stefan Klut, Martijn Maas (KNAW Humanities Cluster), https://hdl.handle.net/10622/X2JZYY,
-licence CC-BY-4.0. That model is unchanged in its own folder; this is a changed copy.
+Base model: $(basename "$BASE"), unchanged in its own folder; this is a changed copy. Its README.txt says
+where it comes from. The line of models goes back to the GLOBALISE Loghi Handwritten Text Recognition Model,
+August 2023, Rutger van Koert, Stefan Klut, Martijn Maas (KNAW Humanities Cluster),
+https://hdl.handle.net/10622/X2JZYY (doi:10.34894/HHM4TE), licence CC-BY-4.0; see LICENSE.txt.
 
 What was changed: trained further for at most $EPOCHS epochs (learning rate $LR, batch 64, adam, the same
 augmentations GLOBALISE used); the best epoch on the validation lines was kept. The letters the model knows
@@ -64,5 +65,7 @@ Share of letters wrong on the validation lines: before "$BEFORE", after "$AFTER"
 Sources of the lines: see training/data/train.txt and SOURCES.txt.
 EOF
 [ -f "$DATA/SOURCES.txt" ] && cp "$DATA/SOURCES.txt" "$TARGET/$NAME/"
+# Same letters as the base model: its charlist.txt (the reading queue needs it) and its licence go along.
+for f in charlist.txt LICENSE.txt; do if [ -f "$BASE/$f" ]; then cp "$BASE/$f" "$TARGET/$NAME/"; fi; done
 ls -la "$TARGET/$NAME"
 echo "=== done $(date +%T): $TARGET/$NAME | before: $BEFORE | after: $AFTER"

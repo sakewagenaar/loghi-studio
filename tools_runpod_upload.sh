@@ -9,15 +9,19 @@ MODELS="$HERE/../loghi/models"
 S="ssh -i $HOME/.ssh/id_ed25519_runpod -p $PORT -o ConnectTimeout=15 -o ServerAliveInterval=30 -o StrictHostKeyChecking=accept-new -o BatchMode=yes root@$HOST"
 for i in $(seq 1 40); do $S "echo ssh-ok" 2>/dev/null && break; sleep 10; done
 echo "=== folders and jobs $(date +%T)"
-$S "mkdir -p /vol/jobs /vol/models /vol/books/$NAME /vol/work && chmod 1777 /vol/work && df -h /vol | tail -1"
+$S "mkdir -p /vol/jobs /vol/models /vol/books /vol/incoming/$NAME /vol/work && chmod 1777 /vol/work && df -h /vol | tail -1"
 tar cf - -C "$HERE/runpod_jobs" . | $S "tar xf - -C /vol/jobs --no-same-owner"
 if ! $S "test -f /vol/models/$MODEL/model.keras && test -f /vol/models/baseline2/model_best_mIoU.pth"; then
   echo "=== models $(date +%T)"
-  tar cf - -C "$MODELS" baseline2 "$MODEL/model.keras" "$MODEL/config.json" "$MODEL/tokenizer.json" \
+  # README.txt and LICENSE.txt go with the model, so its source and licence stay with it on the volume.
+  EXTRA=$(cd "$MODELS" && ls "$MODEL/README.txt" "$MODEL/LICENSE.txt" 2>/dev/null || true)
+  tar cf - -C "$MODELS" baseline2 "$MODEL/model.keras" "$MODEL/config.json" "$MODEL/tokenizer.json" $EXTRA \
     | $S "tar xf - -C /vol/models --no-same-owner"
 fi
 echo "=== scans of $NAME $(date +%T)"
 (cd "$BOOK" && find . -maxdepth 1 -type f \( -iname '*.jpg' -o -iname '*.jpeg' \) -printf '%f\n' | tar cf - -T -) \
-  | $S "tar xf - -C /vol/books/$NAME --no-same-owner"
-$S "chmod -R a+rX /vol/jobs /vol/models /vol/books; ls /vol/books/$NAME | wc -l; du -sh /vol/books /vol/models | tr '\n' ' '; nproc; free -g | sed -n 2p"
+  | $S "tar xf - -C /vol/incoming/$NAME --no-same-owner"
+# The book appears in /vol/books only when all its scans are there (the line finder may be watching).
+$S "rm -rf /vol/books/$NAME && mv /vol/incoming/$NAME /vol/books/$NAME"
+$S "chmod -R a+rX /vol/jobs /vol/models /vol/books; ls /vol/books/$NAME | wc -l; df -h /vol | tail -1; du -sh /vol/models | tr '\n' ' '; nproc; free -g | sed -n 2p"
 echo "=== uploaded $(date +%T)"

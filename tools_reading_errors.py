@@ -239,6 +239,13 @@ def main():
     if "--table" in sys.argv:
         table(model)
         return
+    try:                                    # keep the changes added by hand after reading scans
+        old = json.loads(names.ERRORS_FILE.read_text(encoding="utf-8"))
+        for k in ("manual_about", "manual"):
+            if k in old:
+                model[k] = old[k]
+    except (OSError, ValueError):
+        pass
     names.ERRORS_FILE.write_text(json.dumps(model, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"{len(model['counts'])} letter changes written to {names.ERRORS_FILE.name}")
     table(model, 20)

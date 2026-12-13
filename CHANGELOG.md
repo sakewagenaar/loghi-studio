@@ -2,7 +2,33 @@
 
 Version numbers: 0.x is beta (trial version). 1.0 comes when adding, the queue and automatic starting work and have been tested.
 
-## Unreleased
+## 0.8.0-beta (13 Dec 2026)
+- Reading queue: `"enlarge": 1` reads a book again at the size of its scans, and `"enlarge": "auto"` chooses:
+  scans of 4,000 pixels or more on the longest side are read as they are, smaller ones enlarged twice. On large
+  scans enlarging cut lines into pieces and made the line finder four times as slow. (API only, as before.)
+- Reading queue: the marker file of a book notes per scan with which model it was read, so a book read enlarged
+  with one model can be read enlarged again with another.
+- Reading queue: scans read outside the queue (by another item of the same book, or by a second computer that
+  writes the progress file `laptop_chain_voortgang.txt` in the cache folder) are noticed. A waiting item shows how
+  far its book is and becomes done when nothing is left; a failed or stopped item whose book was read completely
+  later becomes done too.
+- Reading queue: a book whose scans are on a network share gets its work folder on this computer, in the cache
+  folder, because Docker cannot use a network folder.
+- Correct: a new order "proposal" goes through lines for which several readings of the same scan were combined by
+  voting per word; the doubtful words are marked. It only appears for books that have such proposals; the tools
+  that make them are not in this repository yet. A proposal is never a training line by itself.
+- Name finder: reading errors can be added by hand (the section `manual` in `reading_errors.json`); they override
+  the learned counts and stay when the table is learned again. The first: a capital E at the start of a word read
+  as K (Loghi read "Kelck" for Eelck).
+- Server mode: `LOGHI_SHOW_PRIVATE=1` shows the collections with scans for own use only, for a server on which only
+  the owner has an account. Off unless set.
+- Runpod scripts: with `WATCH=1` the line finder and the reader keep looking for new books until `/vol/jobs/STOP`
+  exists; a book only appears for them when all its scans are uploaded; a book that failed is not tried again in a
+  loop. `tools_runpod_apply.py` can scale pages back (`--shrink`), notes the model per scan (`--model=`) and can
+  work like the queue (`--like-queue`). A model's `README.txt` and `LICENSE.txt` go with it to the volume, and
+  `tools_runpod_train.sh` also copies `charlist.txt` and `LICENSE.txt` of the base model.
+- `docs/FINDINGS.md`: why enlarging helps and where it hurts, how the reading depends on the way lines are grouped,
+  and what more threads do.
 
 ## 0.7.0-beta (23 Nov 2026)
 - Name finder: opening a person now shows that person's hits. Since 0.5.0 they were written into the list of

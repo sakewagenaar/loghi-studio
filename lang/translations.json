@@ -2754,5 +2754,37 @@
  "A training set is made on the own computer, where Loghi runs. The lines checked here are kept on this server.": {
   "nl": "Een trainingsset wordt op de eigen computer gemaakt, waar Loghi draait. De regels die hier zijn nagekeken, worden op deze server bewaard.",
   "fy": "In trainingsset wurdt op de eigen kompjûter makke, dêr't Loghi draait. De rigels dy't hjir neisjoen binne, wurde op dizze server bewarre."
+ },
+ "Lines with a proposal from several readers": {
+  "nl": "Regels met een voorstel uit meerdere lezers",
+  "fy": "Rigels mei in foarstel fan meardere lêzers"
+ },
+ "Proposal from several readers:": {
+  "nl": "Voorstel uit meerdere lezers:",
+  "fy": "Foarstel fan meardere lêzers:"
+ },
+ "Use the proposal": {
+  "nl": "Voorstel overnemen",
+  "fy": "Foarstel oernimme"
+ },
+ "A proposal is made from several readings by voting per word. It is a help, not the truth: the scan decides.": {
+  "nl": "Een voorstel is gemaakt uit meerdere lezingen, door per woord te stemmen. Het is een hulp, niet de waarheid: de scan beslist.",
+  "fy": "In foarstel is makke út meardere lêzingen, troch per wurd te stimmen. It is in help, net de wierheid: de scan beslist."
+ },
+ "The readers agree on every word of this line. Check it against the scan.": {
+  "nl": "De lezers zijn het over elk woord van deze regel eens. Controleer het op de scan.",
+  "fy": "De lêzers binne it oer elk wurd fan dizze rigel iens. Kontrolearje it op de scan."
+ },
+ "Doubtful words, look at these on the scan: {0}": {
+  "nl": "Twijfelwoorden, bekijk deze op de scan: {0}",
+  "fy": "Twivelwurden, besjoch dizze op de scan: {0}"
+ },
+ "The proposal is in the field. Check it against the scan.": {
+  "nl": "Het voorstel staat in het veld. Controleer het op de scan.",
+  "fy": "It foarstel stiet yn it fjild. Kontrolearje it op de scan."
+ },
+ "Looking for lines with a proposal…": {
+  "nl": "Zoeken naar regels met een voorstel…",
+  "fy": "Sykje nei rigels mei in foarstel…"
  }
 }
