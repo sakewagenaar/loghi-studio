@@ -14,6 +14,11 @@ States of an entry:
 
 View, Search and the name finder show the checked text; the text of Loghi stays in its own files.
 
+Two correctors in the same book: "next line" hands a line to one of them, and gives it to nobody else for
+CLAIM_TIME seconds (or until that person asks for another line). When somebody saved a line meanwhile all the
+same, a save that did not see that check is refused (Conflict) with who saved what, so nothing is replaced
+unseen; saving once more replaces it.
+
 A training set is made from the checked lines in the format Loghi asks for (docs/training.md and
 scripts/create-train-data.sh of knaw-huc/loghi, README of loghi-htr): a ground-truth folder with scans and
 PageXML that holds only the checked lines, cut into line images by Loghi's own
@@ -47,6 +52,7 @@ import subprocess
 import threading
 import time
 import unicodedata
+import uuid
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
@@ -61,6 +67,10 @@ VAL_PART = 10               # one line in ten goes to the validation list
 PAGE_NS = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2013-07-15"
 OWN_USE = "OWN-USE-ONLY.txt"
 BACKUP_AFTER = 600          # seconds after the last check before the copy to git is made
+CLAIM_TIME = 600            # seconds a line handed out by "next" is kept for that corrector
+UNSEEN = object()           # a save without "seen": an older page, which does not know of conflicts
+SAVE_FAILED = ("The line was not saved: the file with checked lines did not take it. "
+               "Try again; if it keeps failing, check the disk.")
 
 
 def clean_text(text):
@@ -118,6 +128,14 @@ def scale_points(points, factor):
     return " ".join(out)
 
 
+class Conflict(ValueError):
+    """Somebody else saved this line after the page showed it."""
+
+    def __init__(self, entry):
+        super().__init__("Somebody else saved this line in the meantime.")
+        self.entry = entry
+
+
 class Corrections:
     def __init__(self, srv, settings_dir, training_dir):
         self.srv = srv
@@ -127,6 +145,7 @@ class Corrections:
         self._cache = {}            # (collection, book) -> (file stamp, {scan: {line id: entry}})
         self._lines = {}            # (collection, book, scan) -> (stamp of the PageXML, rows)
         self._sums = {}             # (collection, book) -> (file stamp, counts)
+        self._dist = {}             # (text read, right text) -> letters to change; a save then counts one new line
         self._idx = {}              # collection -> (file stamp, {book: {scan: [deed]}})
         self._all = {}              # collection -> all deeds of the index, also those without a scan
         self._near = {}             # (collection, book) -> (stamps, [(scan, line number, line id)])
@@ -141,6 +160,8 @@ class Corrections:
         self.backup_state = {"time": None, "ok": None, "message": ""}
         self._timer = None
         self._git_lock = threading.Lock()
+        self._claims = {}           # (collection, book, scan, line id) -> (user, time it was handed out)
+        self._handing = threading.Lock()    # next() looks and claims in one go: two correctors never get one line
 
     # ------------------------------------------------------------ the files
     def _file(self, cid, vol):
@@ -175,11 +196,11 @@ class Corrections:
             if hit and hit[0] == stamp:
                 return hit[1]
             scans = {}
-            for raw in f.read_text(encoding="utf-8").splitlines():
+            for raw in f.read_bytes().split(b"\n"):     # per line: a line torn inside a letter is skipped too
                 try:
-                    r = json.loads(raw)
+                    r = json.loads(raw.decode("utf-8"))
                     scan, line, state = r["scan"], r["line"], r["state"]
-                except (ValueError, KeyError, TypeError):
+                except (ValueError, KeyError, TypeError):     # UnicodeDecodeError is a ValueError
                     continue        # a damaged line (a crash while writing) never blocks the rest
                 if state == "undone":
                     scans.get(scan, {}).pop(line, None)
@@ -210,6 +231,7 @@ class Corrections:
             line["text"] = rec["text"]
             line["checked"] = "corrected" if rec["text"] != line["orig"] else "confirmed"
         line["by"], line["at"] = rec.get("user"), rec.get("time")
+        line["rev"] = rec.get("rev") or rec.get("time")     # which check the page saw (older entries: the time)
 
     def apply(self, cid, vol, scan, lines):
         """Put the checks of a scan on its lines (as read from the PageXML).
@@ -274,7 +296,9 @@ class Corrections:
         return fix
 
     # ------------------------------------------------------------ saving
-    def save(self, cid, vol, scan, line_id, text, state, user):
+    def save(self, cid, vol, scan, line_id, text, state, user, seen=UNSEEN):
+        """Save a check. `seen`: the "rev" of the check of this line that the page showed (None: none); when
+        somebody else saved the line after that, Conflict is raised and nothing is written."""
         if state not in STATES:
             raise ValueError("Unknown state of a check.")
         if not re.fullmatch(self.srv.NAME_RE, scan or ""):
@@ -285,7 +309,7 @@ class Corrections:
         if line is None or not line.get("poly"):
             raise KeyError("This line is not on the scan. Was the scan read again? Open the scan once more.")
         rec = {"scan": scan, "line": line_id, "n": line["n"], "state": state,
-               "user": str(user or "local")[:80], "time": int(time.time())}
+               "user": str(user or "local")[:80], "time": int(time.time()), "rev": uuid.uuid4().hex[:12]}
         if state == "undone":
             if line_id not in self._load(cid, vol).get(scan, {}):
                 raise ValueError("This line has not been checked.")
@@ -295,12 +319,36 @@ class Corrections:
                 rec["text"] = clean_text(text)
             if state == "partial" and rec["text"] == re.sub(r"\s+", " ", line["text"]).strip():
                 raise ValueError("Nothing was changed in this line, so it cannot be saved as partly corrected. Change the words you can read, or go to the next line without saving.")
+        entry = (json.dumps(rec, ensure_ascii=False) + "\n").encode("utf-8")
         with self.lock:
+            if seen is not UNSEEN:
+                cur = self._load(cid, vol).get(scan, {}).get(line_id)
+                if cur and cur.get("user") != rec["user"] and (cur.get("rev") or cur.get("time")) != seen:
+                    raise Conflict(dict({k: cur.get(k) for k in ("user", "time", "state", "text")},
+                                        rev=cur.get("rev") or cur.get("time")))
             f.parent.mkdir(parents=True, exist_ok=True)
-            with open(f, "a", encoding="utf-8", newline="\n") as out:
-                out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            before = self._stamp(f)
+            with open(f, "ab") as out:
+                size, head = os.fstat(out.fileno()).st_size, b""
+                if size:                # a line torn off by a crash: start a line of its own, or this entry is lost with it
+                    with open(f, "rb") as old:
+                        old.seek(size - 1)
+                        if old.read(1) != b"\n":
+                            head = b"\n"
+                out.write(head + entry)
                 out.flush()
                 os.fsync(out.fileno())
+            after = self._stamp(f)
+            try:                        # read it back: the page only says "saved" when the line is really in the file
+                with open(f, "rb") as back:
+                    back.seek(-len(entry), os.SEEK_END)
+                    written = back.read()
+            except OSError:
+                written = None
+            if written != entry:
+                self._cache.pop((cid, vol), None)
+                raise ValueError(SAVE_FAILED)
+            self._keep(cid, vol, before, after, size + len(head) + len(entry), entry)
         ix = self.srv._indexes.get(cid)
         if ix is not None:
             ix.checked = 0              # the next search looks at the files again
@@ -308,6 +356,32 @@ class Corrections:
             self.backup_later()
         shown = next((l for l in self.srv.read_page(cid, vol, scan)["lines"] if l.get("id") == line_id), None)
         return {"line": shown, "book": self.counts(cid, vol)}
+
+    def _keep(self, cid, vol, before, after, size, entry):
+        """Put a saved entry in the cache, so the next look at the book does not read the whole file again. Only
+        when the cache held the file as it was just before, and nothing else was written to it meanwhile. The
+        cache is copied, not changed: a request that is reading the old one meanwhile is not disturbed."""
+        hit = self._cache.get((cid, vol))
+        if after is None or after[1] != size:
+            self._cache.pop((cid, vol), None)
+            return
+        if before is None:
+            scans = {}
+        elif hit and hit[0] == before:
+            scans = dict(hit[1])
+        else:
+            return                      # the next _load reads the file
+        r = json.loads(entry)           # just as _load would read it
+        lines = dict(scans.get(r["scan"], {}))
+        if r["state"] == "undone":
+            lines.pop(r["line"], None)
+        else:
+            lines[r["line"]] = r
+        if lines:
+            scans[r["scan"]] = lines
+        else:
+            scans.pop(r["scan"], None)
+        self._cache[(cid, vol)] = (after, scans)
 
     # ------------------------------------------------------------ a copy in git
     def _repo(self):
@@ -382,10 +456,20 @@ class Corrections:
                 c["chars"] += len(r["text"])
                 if r["text"] != r.get("orig"):
                     c["corrected"] += 1
-                    c["errors"] += distance(r.get("orig") or "", r["text"])
+                    c["errors"] += self._distance(r.get("orig") or "", r["text"])
         with self.lock:
             self._sums[(cid, vol)] = (stamp, c)
         return dict(c)
+
+    def _distance(self, a, b):
+        """distance(), remembered: after a save only the new line is worked out, not every line of the book."""
+        d = self._dist.get((a, b))
+        if d is None:
+            d = distance(a, b)
+            if len(self._dist) > 200_000:
+                self._dist.clear()
+            self._dist[(a, b)] = d
+        return d
 
     def summary(self, cid):
         col = self.srv.COLL.get(cid)
@@ -446,17 +530,42 @@ class Corrections:
                     pass
         return out
 
-    def next(self, cid, vol, scan=None, n=0, order="page"):
+    def _claim(self, cid, vol, scan, n, lid, user):
+        """Hand a line to this corrector: nobody else gets it from next() for CLAIM_TIME seconds. A corrector holds
+        one line per book; the one handed out before is free again. A viewer (user None) claims nothing."""
+        if user is None:
+            return {"scan": scan, "n": n}
+        now = time.time()
+        with self.lock:
+            self._claims = {k: v for k, v in self._claims.items()
+                            if now - v[1] < CLAIM_TIME and not (k[:2] == (cid, vol) and v[0] == user)}
+            self._claims[(cid, vol, scan, lid)] = (user, now)
+        return {"scan": scan, "n": n}
+
+    def _claimed(self, cid, vol, user):
+        """The lines of a book that were handed to another corrector a short while ago."""
+        now = time.time()
+        with self.lock:
+            return {(k[2], k[3]) for k, v in self._claims.items()
+                    if k[:2] == (cid, vol) and v[0] != user and now - v[1] < CLAIM_TIME}
+
+    def next(self, cid, vol, scan=None, n=0, order="page", user="local"):
+        """See _next; one corrector at a time, so the line that is chosen is claimed before anybody else looks."""
+        with self._handing:
+            return self._next(cid, vol, scan, n, order, user)
+
+    def _next(self, cid, vol, scan=None, n=0, order="page", user="local"):
         """The first line after (scan, n) that nobody checked yet, or None.
 
         order "page": in reading order through the book. order "unsure": the lines Loghi is least sure of
         first, through the whole book. order "names": lines with a name of the index that was nearly read right.
         order "differ": lines that the second reading reads differently, the smallest difference first.
-        order "proposal": lines that have a proposal made from several readings, in reading order."""
+        order "proposal": lines that have a proposal made from several readings, in reading order.
+        A line handed to another corrector a short while ago is passed over."""
         if scan and not re.fullmatch(self.srv.NAME_RE, scan):
             raise KeyError("invalid scan name")
         scans = [s["id"] for s in self.srv.list_scans(cid, vol) if s["txt"]]
-        done = self._done(cid, vol)
+        done = self._done(cid, vol) | self._claimed(cid, vol, user)
         if order == "unsure":
             rows = [(conf, s, ln, lid) for s in scans for ln, lid, conf, size, _ in self._scan_lines(cid, vol, s)
                     if conf is not None and size >= MIN_LEN]
@@ -467,12 +576,12 @@ class Corrections:
                 after = (cur[2] if cur and cur[2] is not None else -1.0, scan, n)
             for conf, s, ln, lid in rows:
                 if (s, lid) not in done and (after is None or (conf, s, ln) > after):
-                    return {"scan": s, "n": ln}
+                    return self._claim(cid, vol, s, ln, lid, user)
             return None
         if order == "names":
             for s, ln, lid in self._near_names(cid, vol, scans):
                 if (s, lid) not in done and (not scan or (s, ln) > (scan, n)):
-                    return {"scan": s, "n": ln}
+                    return self._claim(cid, vol, s, ln, lid, user)
             return None
         if order == "differ":
             rows = self._differ(cid, vol, scans)
@@ -482,7 +591,7 @@ class Corrections:
                 after = (cur[0] if cur else -1.0, scan, n)
             for share, s, ln, lid in rows:
                 if (s, lid) not in done and (after is None or (share, s, ln) > after):
-                    return {"scan": s, "n": ln}
+                    return self._claim(cid, vol, s, ln, lid, user)
             return None
         if order == "proposal":
             for s in scans[scans.index(scan) if scan in scans else 0:]:
@@ -493,7 +602,7 @@ class Corrections:
                     if s == scan and ln <= n:
                         continue
                     if lid in by_id and (s, lid) not in done:
-                        return {"scan": s, "n": ln}
+                        return self._claim(cid, vol, s, ln, lid, user)
             return None
         if order != "page":
             raise ValueError("Unknown order.")
@@ -503,7 +612,7 @@ class Corrections:
                 if s == scan and ln <= n:
                     continue
                 if (s, lid) not in done:
-                    return {"scan": s, "n": ln}
+                    return self._claim(cid, vol, s, ln, lid, user)
         return None
 
     # ------------------------------------------------------------ the index of names made by people

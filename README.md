@@ -4,7 +4,7 @@ A local web application around [Loghi](https://github.com/knaw-huc/loghi), the h
 recognition software of the KNAW Humanities Cluster. It was made for 17th-century Frisian court,
 orphan and recess books, and it is built to be fully usable with a keyboard and a screen reader.
 
-Status: beta (0.x). The interface is in English, Dutch and Frisian.
+Status: version 1.0 (14 December 2026). The interface is in English, Dutch and Frisian.
 
 Good to know:
 - It is not a product of, and not connected with, the KNAW Humanities Cluster, the makers of Loghi.
@@ -20,18 +20,131 @@ A video of a minute and a half shows it at work, spoken in English:
 More pictures: [Correct](docs/screenshots/correct.png), [Search](docs/screenshots/search.png).
 What we measured on our own books (enlarging scans, models, Transkribus, fine-tuning): [docs/FINDINGS.md](docs/FINDINGS.md).
 
-## Starting
-- Double-click `start_loghi_studio.bat`, or run `python server.py 8771`.
-- Then open http://127.0.0.1:8771/
-- Needed: Python 3.10 or newer. The application uses the standard library only; reading a book enlarged
-  and the tests also need Pillow (`pip install pillow`). For reading books: Docker Desktop, the Loghi
-  images (version 2.3.2) and a folder with the Loghi models.
+## Starting and stopping
+- Windows: double-click `start_loghi_studio.bat`. macOS and Linux: run `./start_loghi_studio.sh`.
+  It starts Loghi-studio, waits until it answers and then opens http://127.0.0.1:8771/ in the browser.
+  When it does not start, the window says why (for example: Python is missing, or port 8771 is taken by
+  another program) instead of showing an empty page. The window can be closed; Loghi-studio keeps running.
+- Stop it with `stop_loghi_studio.bat` (or `./stop_loghi_studio.sh`). While Loghi is reading a book it asks
+  first: stopping breaks off the scans being read (at most one chunk), which are read again at the next start.
+- Another port: `start_loghi_studio.bat 8772`, and `stop_loghi_studio.bat 8772`.
+- Without the scripts: `python launch.py start`, `python launch.py stop`, `python launch.py status`, or
+  just `python server.py 8771` (then stop it with Ctrl+C).
+- Needed: Python 3.10 or newer. The application uses the standard library only.
+- Recommended: Pillow (`python -m pip install pillow`, or the button in the tab Check). With it, Loghi-studio
+  can enlarge small scans before Loghi reads them; on small writing that found about half more text (see
+  docs/FINDINGS.md, section 1). Home says so while it is missing. The tests that enlarge scans also need it. Reading books also needs Docker and Loghi: see
+  [Installing Loghi for reading books](#installing-loghi-for-reading-books).
 - First use: open the tab Collections and add a folder. A collection is a folder with one folder per book;
   a book holds the scans (`000001.jpg`, ...) and, once Loghi has read it, `page/000001.xml` (PageXML) and
   `txt/000001.txt`. Books that Loghi read elsewhere can be used as they are, as long as they have this shape.
 - Without Docker and Loghi everything except reading books works: looking, searching, the name finder
   and correcting.
 - On the internet behind a login (server mode): see [deploy/SERVER-MODE.md](deploy/SERVER-MODE.md).
+
+## Installing Loghi for reading books
+Loghi-studio holds no Loghi and no models. Reading books needs Docker, three Loghi images and two models.
+
+### 1. What is needed
+- Windows with [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). This is the
+  only setup that was tried (Windows 11). The makers of Loghi say that Loghi works best on Linux and that
+  Windows with WSL is "not the recommended approach".
+- Linux with [Docker Engine](https://docs.docker.com/engine/install/) on an Intel or AMD processor. The Loghi
+  containers run as your own user, as Loghi's own scripts do, so everything they write in the book folder
+  belongs to you. Your user must be allowed to use Docker (group `docker`). Tried once with three scans in a
+  Linux container (Docker on Linux, a user without root rights); a whole book on a real Linux computer has
+  not been read yet.
+- macOS: reading is not supported. On a Mac with an M processor (Apple silicon) it does not work at all: the
+  Loghi images are made for Intel and AMD processors (linux/amd64) only, and the queue and the tab Check say
+  so. On a Mac with an Intel processor it was never tried; the makers of Loghi say that Macs are not
+  supported. Viewing, searching and correcting work on every Mac.
+- Reading runs on the processor (CPU) only. A graphics card is not used, also when the computer has one.
+  This is slow; the tab Queue shows the expected finishing time.
+- Disk: about 15 GB of download for the images (unpacked they take more), 0.6 GB for the two models below,
+  and room for the books.
+- Memory: the queue starts the two heavy steps with `-m 16g --shm-size 8g`. These are upper limits, nothing
+  is set aside. With the WSL 2 backend Docker Desktop gets half of the memory of the computer by default, so
+  on a computer with 16 GB Loghi can use 8 GB at most. Tried on a computer with 32 GB only; what Loghi needs
+  at least was not measured. To give Docker more: make the file `%UserProfile%\.wslconfig` with the two lines
+  `[wsl2]` and `memory=12GB` (an example), run `wsl --shutdown` and start Docker Desktop again
+  ([Microsoft on .wslconfig](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)).
+
+### 2. The Docker images
+Start Docker Desktop, open PowerShell and run:
+```
+docker pull loghi/docker.laypa:2.3.2
+docker pull loghi/docker.htr:2.3.2
+docker pull loghi/docker.loghi-tooling:2.3.2
+```
+- The downloads are about 8.9, 4.9 and 1.2 GB. Loghi-studio uses exactly version 2.3.2.
+- If you skip this step, the first book in the queue fetches the images by itself and shows no progress:
+  the book seems to stand still for a long time.
+
+### 3. The models
+Make one folder for the models on a disk of the computer itself, not on a network share: for example
+`C:\loghi\models`. Every model is a folder in it. The makers of Loghi share their models on
+[SURFdrive](https://surfdrive.surf.nl/files/index.php/s/YA8HJuukIUKznSP). The links below download one
+model as a zip file.
+- The line-finding model, needed, with exactly this name: `baseline2`, holding `config.yaml` and
+  `model_best_mIoU.pth`.
+  [baseline2.zip](https://surfdrive.surf.nl/public.php/dav/files/YA8HJuukIUKznSP/laypa/general/baseline2?accept=zip)
+  (0.46 GB). Licence: MIT, Stefan Klut (file `LICENSE` in the folder).
+- At least one reading model: a folder holding `config.json`, `charlist.txt` and `model.keras`. Two that fit,
+  both MIT, Rutger van Koert (file `LICENSE` in the folder):
+  - [republic-recommended-batch-8-2024-06-16.zip](https://surfdrive.surf.nl/public.php/dav/files/YA8HJuukIUKznSP/loghi-htr/republic-recommended-batch-8-2024-06-16?accept=zip)
+    (0.12 GB): Dutch handwriting of the 17th century and Dutch print of the 18th century.
+  - [generic_new_17_2023_05_25_4channel.zip](https://surfdrive.surf.nl/public.php/dav/files/YA8HJuukIUKznSP/loghi-htr/generic_new_17_2023_05_25_4channel?accept=zip)
+    (0.40 GB): many languages and centuries; larger and slower.
+- Unzip each file into the models folder. The zip holds a folder with the right name, so nothing has to be
+  renamed. Check that the files are directly in `C:\loghi\models\baseline2\` and not one folder deeper
+  (`baseline2\baseline2\`), which is what "Extract all" of Windows makes.
+- The name of a model folder may hold letters, digits, `_`, `-` and `.`; no spaces.
+- Not usable as they are on SURFdrive: `generic-2023-02-15` (the suggestion in the README of Loghi),
+  `float32-generic-2023-02-15` and `republic-2023-01-02-base-generic_new14-2022-12-20` have no `config.json`,
+  and `mibudera-fcr500-2025-07-22-augmented-valcer-0.0379` has no `charlist.txt`. Loghi-studio does not list
+  them. The folder `loghi-legacy` holds models for Loghi 2.2.15 and older.
+- The default reading model is the one used last; before that, the first whose name starts with
+  `republic-recommended`, otherwise the first by name.
+- The GLOBALISE model (doi:[10.34894/HHM4TE](https://doi.org/10.34894/HHM4TE), CC-BY-4.0, see Licence and
+  credits) is not for a first installation. It is published in the older format (`saved_model.pb`), and
+  the makers say that Loghi 2.2.16 and newer need a `model.keras`. Convert it first with
+  [convert-v2-to-v3](https://github.com/knaw-huc/loghi-htr/tree/master/utils/convert-v2-to-v3) of loghi-htr.
+  Loghi-studio only lists a reading model when its folder holds a `model.keras`.
+
+### 4. Telling Loghi-studio where the models are
+- Open the tab Queue. Under Settings, type the folder in the field "Folder with the Loghi models"
+  (`C:\loghi\models`) and choose "Save settings". A folder that does not exist is refused.
+- A folder `loghi\models` next to the folder of Loghi-studio is filled in by itself at the first start.
+- As long as something is missing, the tab Queue shows one of these lines above the list:
+  "The folder with the Loghi models is not set or does not exist.", "The line model (baseline2) is missing
+  in the models folder." or "There is no reading model in the models folder."
+- It worked when no such line is shown and the list "Reading model" holds the names of your reading models.
+- While Docker Desktop is not started, the book says "Docker is not running" and the queue waits.
+
+### 5. Checking the installation
+The tab Check ("Controle" in Dutch) shows what is present and what is missing: Docker, the three images,
+the models folder and the models.
+
+## Upgrading and backup
+Everything you make yourself is in the folder `settings` inside the program folder: the collections, the
+lists of names, the reading queue and the checked lines (`settings/corrections`). The scans and the text that
+Loghi read stay in the folders of the collections; Loghi-studio never puts them in the program folder.
+The folders `cache` and `training` can be made again.
+
+To install a new version:
+1. Stop the old copy with `stop_loghi_studio.bat`.
+2. Unpack the new version into a new folder next to the old one (for example both in `Downloads` or both on
+   the Desktop).
+3. Start the new copy. At its first start it finds the settings of the old copy next to it and asks whether
+   to copy them. Answer yes: the collections, lists and checked lines are then in the new copy. The old copy
+   is not changed.
+4. When everything works, the old copy may be removed.
+
+When the old copy is somewhere else, copy its folder `settings` into the new program folder yourself, before
+the first start of the new copy.
+
+Backup: copy the folder `settings` now and then to another disk or a USB stick. The checked lines in
+`settings/corrections` are work of people and cannot be made again. The tab Check shows where the folder is.
 
 ## What it does
 - **View**: the scan next to the text that was read, line by line. Unsure lines get the tag `[?]`
@@ -86,7 +199,9 @@ What we measured on our own books (enlarging scans, models, Transkribus, fine-tu
 - A collection can be marked "scans for own use only" (FamilySearch): its training set gets the file
   `OWN-USE-ONLY.txt` and must not be shared.
 - "Letters Loghi read wrong" in the table is the letter error rate of Loghi on the checked lines.
-- Server mode: the admin and accounts with the role `corrector` may check lines; a viewer may not.
+- Server mode: the admin and accounts with the role `corrector` may check lines; a viewer may not. Two
+  correctors in one book never get the same next line, and a line that somebody else saved meanwhile is not
+  replaced unseen.
 
 ## How the name finder works
 - Spelling is folded before comparing: capitals, accents, ij/y, ck/k, c/k, z/s, sz/s, v/f, ae/aa and
@@ -117,6 +232,7 @@ What we measured on our own books (enlarging scans, models, Transkribus, fine-tu
   refuses requests from other websites.
 - `names.py`: the name finder. `books.py`: adding books. `readqueue.py`: the reading queue.
   `corrections.py`: lines checked by a person and the training set. `auth.py`: accounts in server mode.
+  `health.py`: the tab Check. `launch.py`: starting and stopping, used by the start and stop scripts.
 - `tools_gedcom_names.py`: makes an import file for the name finder from a GEDCOM file.
 - `reading_errors.json`: which letter changes are typical reading errors of Loghi, for the hits with a
   possible reading error. `tools_reading_errors.py` learns it from an index made by people (and measures
@@ -130,7 +246,7 @@ What we measured on our own books (enlarging scans, models, Transkribus, fine-tu
   after the last check and once when it starts, and pushes the branch (every commit of the branch that was
   not sent yet goes along). The Correct tab says when the last copy was made, or why it failed.
 - `training/`: training sets made from the corrections (not in git; can be made again).
-- `cache/`: search index, name hits and Loghi logs (not in git).
+- `cache/`: search index, name hits, Loghi logs and `server.err` of the start script (not in git).
 - `tests/`: `python -m unittest discover -s tests` (Docker is replaced by a fake; no scans are touched).
 
 ## Rules
@@ -140,10 +256,11 @@ What we measured on our own books (enlarging scans, models, Transkribus, fine-tu
 - Scans from FamilySearch are for personal use only.
 
 ## Known limits
-- Tried on Windows 11 with Python 3.14 and Docker Desktop, and in a Linux container (server mode). Not on macOS.
+- Tried on Windows 11 with Python 3.14 and Docker Desktop, and in a Linux container (server mode, and reading
+  three scans as a user without root rights). Not on macOS.
 - One user at a time on the own computer; server mode has three roles (admin, corrector, viewer). The admin
-  makes the accounts; there is no registration. A forgotten password is asked from the admin on the login
-  page; no e-mail is sent.
+  makes the accounts; there is no registration. Everybody can choose an own password in the tab My password.
+  A forgotten password is asked from the admin on the login page; no e-mail is sent.
 - The reading queue expects the Loghi images of version 2.3.2 and scans as JPG.
 - The Frisian texts of the interface were not checked by someone who writes Frisian.
 - The Correct tab is new and has seen little use. That checked lines make a better reading model is the

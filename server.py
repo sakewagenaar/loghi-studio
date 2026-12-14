@@ -23,6 +23,7 @@ import os
 import re
 import string
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -32,7 +33,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "0.8.0-beta"
+VERSION = "1.0.0"
 HERE = Path(__file__).resolve().parent
 PROJECTS = HERE.parent
 SETTINGS_DIR = Path(os.environ.get("LOGHI_STUDIO_SETTINGS", HERE / "settings"))
@@ -175,10 +176,11 @@ NAMES = None
 BOOKS = None
 QUEUE = None
 CORR = None
+HEALTH = None
 
 
 def init(path=None, engine=None):
-    global COLL, NAMES, BOOKS, QUEUE, CORR
+    global COLL, NAMES, BOOKS, QUEUE, CORR, HEALTH
     COLL = Collections(path or COLLECTIONS_FILE)
     import names
     NAMES = names.NameSearch(sys.modules[__name__], Path(path).parent if path else SETTINGS_DIR, CACHE_DIR)
@@ -189,6 +191,8 @@ def init(path=None, engine=None):
     import corrections
     CORR = corrections.Corrections(sys.modules[__name__], Path(path).parent if path else SETTINGS_DIR,
                                    Path(path).parent.parent / "training" if path else TRAINING_DIR)
+    import health
+    HEALTH = health.Health(sys.modules[__name__], QUEUE)
     _vol_cache.clear()
     _indexes.clear()
     _hits_cache.clear()
@@ -222,11 +226,14 @@ def browse(path):
 # ---------------------------------------------------------------- volumes
 
 def scan_volume(path: Path):
-    imgs, txt = [], 0
+    """A book folder in short. "bad_names": scans whose name has a space, a bracket or another character that
+    cannot be part of an address here; they are counted but cannot be shown (rename them)."""
+    imgs, txt, bad = [], 0, 0
     try:
         for e in os.scandir(path):
             if e.is_file() and e.name.lower().endswith(IMG_EXT):
                 imgs.append(e.name)
+                bad += not re.fullmatch(NAME_RE, e.name)
     except OSError:
         return None
     tdir = path / "txt"
@@ -242,6 +249,7 @@ def scan_volume(path: Path):
         "done": (tdir / ".done").exists(),
         "downloaded": (path / ".dl_done").exists(),
         "first": imgs[0] if imgs else None,
+        "bad_names": bad,
     }
 
 
@@ -271,8 +279,10 @@ def list_volumes(cid):
 
 
 def list_scans(cid, vol):
+    """The scans of a book that can be shown (see scan_volume for the others)."""
     p = vol_path(cid, vol)
-    names = sorted(e.name for e in os.scandir(p) if e.is_file() and e.name.lower().endswith(IMG_EXT))
+    names = sorted(e.name for e in os.scandir(p) if e.is_file() and e.name.lower().endswith(IMG_EXT)
+                   and re.fullmatch(NAME_RE, e.name))
     tdir = p / "txt"
     have = set()
     if tdir.is_dir():
@@ -519,7 +529,7 @@ def lev_le(a, b, k):
 class TextIndex:
     """All txt lines of one collection in memory, refreshed when folders change."""
 
-    CACHE_VERSION = 1
+    CACHE_VERSION = 2           # 2: JSON instead of a pickle, which could run code when it is loaded
 
     def __init__(self, cid):
         self.cid = cid
@@ -531,27 +541,40 @@ class TextIndex:
         self.fuzzy_cache = {}
         self.folded = None  # folded spelling -> words of the collection, made at the first search for names
         self.checked = 0
-        self.cache_file = CACHE_DIR / f"{cid}.pkl"
+        self.cache_file = CACHE_DIR / f"{cid}.json"
         self._load_cache()
 
+    @staticmethod
+    def _sound(vols):
+        """True when the cache has the shape refresh() expects: {book: [time, count, [[scan, [text], [norm]], ...]]}."""
+        if not isinstance(vols, dict):
+            return False
+        for v in vols.values():
+            if not (isinstance(v, list) and len(v) == 3 and isinstance(v[0], (int, float)) and isinstance(v[1], int)
+                    and isinstance(v[2], list)):
+                return False
+            for page in v[2]:
+                if not (isinstance(page, list) and len(page) == 3 and isinstance(page[0], str) and isinstance(page[1], list)
+                        and isinstance(page[2], list) and len(page[1]) == len(page[2])):
+                    return False
+        return True
+
     def _load_cache(self):
-        import pickle
         try:
-            with open(self.cache_file, "rb") as f:
-                ver, vols = pickle.load(f)
-            if ver == self.CACHE_VERSION:
-                self.vols = vols
+            data = json.loads(self.cache_file.read_text(encoding="utf-8"))
+            if data.get("version") == self.CACHE_VERSION and self._sound(data.get("vols")):
+                self.vols = data["vols"]
         except Exception:
             pass
 
     def _save_cache(self):
-        import pickle
         try:
             self.cache_file.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.cache_file.with_suffix(".tmp")
-            with open(tmp, "wb") as f:
-                pickle.dump((self.CACHE_VERSION, self.vols), f, protocol=pickle.HIGHEST_PROTOCOL)
+            tmp.write_text(json.dumps({"version": self.CACHE_VERSION, "vols": self.vols}, ensure_ascii=False,
+                                      separators=(",", ":")), encoding="utf-8")
             os.replace(tmp, self.cache_file)
+            self.cache_file.with_suffix(".pkl").unlink(missing_ok=True)     # the cache of versions before 1.0
         except OSError:
             pass
 
@@ -750,7 +773,7 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.server.auth
         if who["role"] != "admin":
             return self.send_json({"error": "not allowed for this account"}, 403)
-        ok = auth.verify(who["user"], d.get("password"))
+        ok = auth.verify(who["user"], d.get("password"), self.client_ip())
         if ok == "out":             # wrong five times in a row: the sessions of this account have ended
             return self.send_json({"error": "log in first"}, 401)
         if not ok:
@@ -778,6 +801,7 @@ class Handler(BaseHTTPRequestHandler):
         except PermissionError:             # the own role was lowered while this request was under way
             return self.send_json({"error": "not allowed for this account"}, 403)
         print(f"accounts: {who['user']} did {action} for {name}", file=sys.stderr, flush=True)
+        auth.note(f"account: {action}, by {who['user']}", name, self.client_ip())
         return self.send_json(dict(out, accounts=auth.accounts()), 201 if action == "create" else 200)
 
     def oops(self, e):
@@ -790,6 +814,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     server_version = "LoghiStudio/" + VERSION
+
+    def version_string(self):
+        """The Server header: in server mode without the version of Loghi-studio or of Python."""
+        return "LoghiStudio" if self.server.auth else self.server_version
 
     def log_message(self, fmt, *args):
         pass
@@ -895,7 +923,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(HERE / "index.html", "text/html; charset=utf-8", cache=False)
             if path == "/api/me":
                 return self.send_json({"user": who["user"], "role": who["role"], "real": who.get("real", who["role"]),
-                                       "mode": "local" if local else "server"})
+                                       "temp": bool(who.get("temp")), "mode": "local" if local else "server"})
             if path == "/api/accounts":             # server mode, the admin: who may log in
                 if local or who["role"] != "admin":
                     return self.send_json({"error": "not allowed for this account"}, 403)
@@ -907,7 +935,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not local:               # folders on the disk are nobody's business outside
                     cols = [{k: v for k, v in c.items() if k not in ("root", "log", "hits", "index")} for c in cols]
                 return self.send_json(cols)
-            if not local and path in ("/api/browse", "/api/jobs", "/api/queue", "/api/queue/books", "/api/corrections/export"):
+            if not local and path in ("/api/browse", "/api/jobs", "/api/queue", "/api/queue/books", "/api/corrections/export",
+                                      "/api/health"):
                 return self.send_json({"error": "not available here"}, 403)
             if path == "/api/browse":
                 return self.send_json(browse(q.get("path", "")))
@@ -925,6 +954,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(BOOKS.public())
             if path == "/api/queue":
                 return self.send_json(QUEUE.public())
+            if path == "/api/health":             # the check of the installation (tab Check)
+                return self.send_json(HEALTH.check(fresh=q.get("fresh") == "1"))
             if path == "/api/queue/books":
                 return self.send_json(QUEUE.books(q["c"]))
             if path == "/api/names":
@@ -933,7 +964,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(CORR.summary(q["c"]))
             if path == "/api/corrections/next":
                 return self.send_json({"next": CORR.next(q["c"], q["v"], q.get("s") or None, int(q.get("n") or 0),
-                                                         q.get("order", "page"))})
+                                                         q.get("order", "page"),
+                                                         (who.get("user") or "local") if who.get("role") in ("admin", "corrector") else None)})
             if path == "/api/corrections/export":
                 return self.send_json(CORR.export_state(q["c"]))
             if path == "/api/corrections/index":
@@ -995,6 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
             self.oops(e)
 
     def _write(self, method):
+        import corrections
         who = self.guard(writing=method != "DELETE")
         if who is None:
             return
@@ -1011,15 +1044,25 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"error": "too many wrong attempts; wait 15 minutes"}, 429)
                     if res == "slow":
                         return self.send_json({"error": "many wrong attempts for this name; wait a few seconds"}, 429, [("Retry-After", "5")])
+                    if res == "busy":
+                        return self.send_json({"error": "The server is busy; try again in a moment."}, 503, [("Retry-After", "5")])
                     return self.send_json({"error": "name or password is not right"}, 401)
                 if path == "/api/logout" and method == "POST":
-                    auth.logout(self.token())
+                    auth.logout(self.token(), self.client_ip())
                     return self.send_json({"ok": True}, 200, [self.cookie("", 0)])
                 if path == "/api/forgot" and method == "POST":         # asks the admin; the same answer for every name
                     auth.ask_reset(self.read_body().get("user"), self.client_ip())
                     return self.send_json({"ok": True})
                 if who["role"] is None:
                     return self.send_json({"error": "log in first"}, 401)
+                if path == "/api/me/password" and method == "POST":     # the owner chooses an own password
+                    d = self.read_body()
+                    ok = auth.change_own(who["user"], d.get("password"), d.get("new"), self.token(), self.client_ip())
+                    if ok == "out":
+                        return self.send_json({"error": "log in first"}, 401)
+                    if not ok:
+                        return self.send_json({"error": "Your own password is not right."}, 403)
+                    return self.send_json({"ok": True})
                 if path == "/api/me/role" and method == "POST":         # look as a lower role, or back to the own
                     auth.act(self.token(), self.read_body().get("role"))
                     return self.send_json(dict(auth.session(self.token()), mode="server"))
@@ -1031,8 +1074,23 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "not allowed for this account"}, 403)
             if path == "/api/corrections" and method == "POST":
                 d = self.read_body()
-                return self.send_json(CORR.save(d.get("collection"), d.get("book"), d.get("scan"), d.get("line"),
-                                                d.get("text"), d.get("state") or "checked", who.get("user")), 201)
+                try:
+                    return self.send_json(CORR.save(d.get("collection"), d.get("book"), d.get("scan"), d.get("line"),
+                                                    d.get("text"), d.get("state") or "checked", who.get("user"),
+                                                    d["seen"] if "seen" in d else corrections.UNSEEN), 201)
+                except corrections.Conflict as e:      # somebody else saved this line after the page showed it
+                    return self.send_json(dict(e.entry, error=str(e)), 409)
+            if path == "/api/shutdown" and method == "POST":         # stop_loghi_studio: stop this server
+                book = reading_now()
+                if book and not self.read_body().get("force"):
+                    return self.send_json({"error": f"Loghi is reading book {book} now. Stopping breaks off the scans that are being read.",
+                                           "reading": book}, 409)
+                threading.Thread(target=stop_server, daemon=True).start()
+                return self.send_json({"ok": True}, 202)
+            if path == "/api/health/pull" and method == "POST":     # download the Loghi images that are missing
+                return self.send_json(HEALTH.pull(), 202)
+            if path == "/api/health/pillow" and method == "POST":   # install Pillow (enlarging small scans)
+                return self.send_json(HEALTH.install_pillow())
             if path == "/api/corrections/export" and method == "POST":
                 return self.send_json(CORR.start_export(self.read_body().get("collection")), 202)
             if path == "/api/books" and method == "POST":
@@ -1054,9 +1112,9 @@ class Handler(BaseHTTPRequestHandler):
                         added.append(QUEUE.add(d.get("collection"), b, d.get("model") or None, bool(d.get("retry_skipped")),
                                                "auto" if d.get("enlarge") == "auto" else int(d.get("enlarge") or 0)))
                     except (KeyError, ValueError) as e:
-                        errors.append(str(e).strip("'\""))
-                if not added:
-                    raise ValueError(" ".join(errors) or "Choose at least one book.")
+                        errors.append(plain_error(e))
+                if not added:           # each message apart too, so the page can translate them one by one
+                    return self.send_json({"error": " ".join(errors) or "Choose at least one book.", "errors": errors}, 400)
                 return self.send_json({"added": added, "errors": errors}, 201)
             if path == "/api/queue/settings" and method == "PUT":
                 return self.send_json(QUEUE.set_settings(self.read_body()))
@@ -1141,6 +1199,39 @@ def make_server(port=8771, auth=None, hosts=(), base="/", secure=True):
     return srv
 
 
+PID_FILE = None            # set by main() on the own computer: launch.py ends a server that no longer answers
+_exit = os._exit            # replaced in the tests
+
+
+def reading_now():
+    """The book the queue is reading now ("book (collection)"), or None."""
+    if QUEUE is None:
+        return None
+    with QUEUE.lock:
+        it = next((i for i in QUEUE.data["items"] if i["state"] == "running"), None)
+    return f"{it['book']} ({it['collection']})" if it else None
+
+
+def stop_server():
+    """Stop this process (asked by stop_loghi_studio), after the answer went out and not in the middle of writing a
+    file: the locks around the files are taken first. A Loghi step that is running in Docker finishes or is cleared
+    away at the next start; the book then goes on with the scans that are still unread."""
+    time.sleep(0.3)
+    held = []
+    for part in (CORR, QUEUE, NAMES, BOOKS):
+        lock = getattr(part, "lock", None)
+        if lock is not None and lock.acquire(timeout=10):
+            held.append(lock)
+    try:
+        if PID_FILE:
+            PID_FILE.unlink(missing_ok=True)
+        print("Loghi-studio stopped on request.", file=sys.stderr, flush=True)
+        _exit(0)
+    finally:                    # only reached in the tests
+        for lock in held:
+            lock.release()
+
+
 def migrate_dutch_names():
     """Versions before 0.4 used Dutch file names and state words; convert them once."""
     old = HERE / "instellingen"
@@ -1187,6 +1278,12 @@ def main():
     else:                                   # the reading queue and adding books only exist on the own computer
         srv = make_server(port)
         print(f"Loghi-studio: http://127.0.0.1:{port}/")
+        global PID_FILE
+        PID_FILE = Path(tempfile.gettempdir()) / f"loghi-studio-{port}.pid"
+        try:
+            PID_FILE.write_text(json.dumps({"pid": os.getpid(), "program": str(HERE)}), encoding="utf-8")
+        except OSError:
+            PID_FILE = None
         BOOKS.start()
         QUEUE.start()
         if (CORR.dir.parent / "git_backup.on").exists():    # asked for: the lines checked by people go to git by themselves

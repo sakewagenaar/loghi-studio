@@ -7,6 +7,11 @@ only a salted scrypt hash of a password is stored.
 
 Make or change an account (the password is made here and shown once):
     python auth.py <settings folder> <name> <admin|corrector|viewer>
+
+A password made by the server (for a new account, or a new one given by an admin) is known to whoever passed it
+on; the account is marked "temp" until its owner chooses an own password in the tab My password.
+Logging in, logging out, asking for a new password and every change of an account are written to
+settings/logins.log (time, what, name, address); at 1 MB it moves to logins.log.1.
 """
 import hashlib
 import hmac
@@ -27,6 +32,12 @@ MAX_FAILS = 5                   # wrong passwords before a pause
 FAIL_PAUSE = 15 * 60            # seconds
 NAME_GAP = 5                # seconds between attempts for a name that had that many wrong passwords
 KNOWN_DAYS = 30             # an address is trusted for a name this long after a right password
+HASH_AT_ONCE = 2            # passwords tested at the same time: each test takes 16 MB for a moment
+HASH_WAIT = 20              # seconds a test waits for its turn; then the server is too busy
+BUSY = "The server is busy; try again in a moment."
+LOG_MAX = 1_000_000         # bytes of logins.log before it moves to logins.log.1
+MIN_LENGTH = 12             # characters of a password chosen by its owner
+MAX_LENGTH = 200            # and at most
 WORDS = ("anker boek brug dijk eiken fluit gouden haven iepen kade lente molen noord oever pomp roer schip terp "
          "veld wad zeil akker bries dorp eb vloed greide hoeve klif meer sloot turf wier zomer sluis toren reiger "
          "kievit grutto zwaan otter linde wilg riet klaver boter kaas vlas hooi oogst ploeg schuur stal weide").split()
@@ -42,6 +53,23 @@ def _hash(password, salt):
     return hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
 
 
+_TURNS = threading.BoundedSemaphore(HASH_AT_ONCE)
+
+
+def _check(password, user):
+    """Is this the password of this user (None: no such user)? True or False; None when the server is too busy.
+    At most HASH_AT_ONCE tests run at a time, so a flood of attempts cannot use up the memory. The work of one
+    hash is always done, so the answer takes as long for a name that does not exist."""
+    if not _TURNS.acquire(timeout=HASH_WAIT):
+        return None
+    try:
+        salt = bytes.fromhex(user["salt"]) if user else b"0" * 16
+        good = hmac.compare_digest(_hash(str(password or ""), salt).hex(), user["hash"] if user else "")
+    finally:
+        _TURNS.release()
+    return bool(user) and good
+
+
 def _loose(name):
     """A name as people hear it: "Jan Smit", "Jan  Smit" and "Jan.Smit" are the same."""
     return re.sub(r"[\s.\-]+", " ", str(name).lower()).strip()
@@ -50,8 +78,11 @@ def _loose(name):
 class Auth:
     def __init__(self, settings_dir):
         self.file = Path(settings_dir) / "users.json"
+        self.log_file = Path(settings_dir) / "logins.log"
         self.lock = threading.Lock()
+        self._log_lock = threading.Lock()
         self.sessions = {}          # sha256(token) -> {"user", "role", "seen", "made"}
+        self._quiet = {}            # (kind, address or name) -> when "waits" was last written to logins.log
         self.fails = {}             # "ip:<ip>", "user:<name>", "own:<name>" or "ask:<ip>" -> [count, time of the last one]
         self.known = {}             # (name, ip) -> time of the last right password from that address
         self.users = {}
@@ -72,6 +103,19 @@ class Auth:
         tmp.write_text(json.dumps({"users": list(self.users.values())}, indent=1), encoding="utf-8")
         os.replace(tmp, self.file)
 
+    def note(self, what, name="", ip=""):
+        """One line in logins.log. Never fails: a log that cannot be written must not stop a login."""
+        clean = lambda s: re.sub(r"[\x00-\x1f\x7f]", "?", str(s or ""))[:80]
+        line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{clean(what)}\t{clean(name)}\t{clean(ip)}\n"
+        with self._log_lock:
+            try:
+                if self.log_file.exists() and self.log_file.stat().st_size > LOG_MAX:
+                    os.replace(self.log_file, self.log_file.with_name(self.log_file.name + ".1"))
+                with open(self.log_file, "a", encoding="utf-8") as f:
+                    f.write(line)
+            except OSError:
+                pass
+
     def set_user(self, name, role, password):
         name = str(name).strip()
         if not name or role not in ROLES or len(password) < 12:
@@ -79,16 +123,19 @@ class Auth:
         salt = os.urandom(16)
         with self.lock:
             self.load()
-            self.users[name.lower()] = {"name": name, "role": role, "salt": salt.hex(), "hash": _hash(password, salt).hex()}
+            self.users[name.lower()] = {"name": name, "role": role, "salt": salt.hex(), "hash": _hash(password, salt).hex(),
+                                        "temp": True}
             self._save()
+        self.note("account made on the server itself", name)
 
     # ------------------------------------------------------------ accounts, managed by an admin in the page
     def accounts(self):
-        """[{"name", "role", "asked"}]: asked is the time the person asked for a new password, or None."""
+        """[{"name", "role", "asked", "temp"}]: asked is the time the person asked for a new password, or None;
+        temp is True while the account still has the password the server made."""
         with self.lock:
             self._fresh()
-            return sorted(({"name": u["name"], "role": u["role"], "asked": u.get("asked")} for u in self.users.values()),
-                          key=lambda u: u["name"].lower())
+            return sorted(({"name": u["name"], "role": u["role"], "asked": u.get("asked"), "temp": bool(u.get("temp"))}
+                           for u in self.users.values()), key=lambda u: u["name"].lower())
 
     def _admins(self):
         return [u for u in self.users.values() if u["role"] == "admin"]
@@ -119,7 +166,8 @@ class Auth:
             near = next((u["name"] for u in self.users.values() if _loose(u["name"]) == _loose(name)), None)
             if near:
                 raise ValueError(f"There is an account with nearly the same name already: {near}.")
-            self.users[name.lower()] = {"name": name, "role": role, "salt": salt.hex(), "hash": _hash(password, salt).hex()}
+            self.users[name.lower()] = {"name": name, "role": role, "salt": salt.hex(), "hash": _hash(password, salt).hex(),
+                                        "temp": True}
             self._end_sessions(name.lower())      # a session left over from an earlier account with this name
             self._save()
         return password
@@ -149,12 +197,43 @@ class Auth:
             u = self.users.get(key)
             if not u:
                 raise KeyError("This account does not exist.")
-            u.update(salt=salt.hex(), hash=_hash(password, salt).hex())
+            u.update(salt=salt.hex(), hash=_hash(password, salt).hex(), temp=True)
             u.pop("asked", None)
             self._save()
             self._end_sessions(key, keep)
             self.fails.pop(f"user:{key}", None)
         return password
+
+    def change_own(self, name, old, new, keep=None, ip=""):
+        """The owner of an account chooses a password. True; False when the old one is wrong; "out" after MAX_FAILS
+        wrong ones (as verify). The other sessions of the account end; the one with the token `keep` stays."""
+        if not isinstance(new, str):
+            raise ValueError("Choose a password of at least 12 characters.")
+        if len(new) > MAX_LENGTH:
+            raise ValueError(f"Choose a password of at most {MAX_LENGTH} characters.")
+        if len(new) < MIN_LENGTH:
+            raise ValueError(f"Choose a password of at least {MIN_LENGTH} characters.")
+        if _loose(new) == _loose(name):
+            raise ValueError("The password may not be the name of the account.")
+        ok = self.verify(name, old, ip)
+        if ok is not True:
+            return ok
+        if new == str(old or ""):
+            raise ValueError("This is the password you have now. Choose another one.")
+        salt = os.urandom(16)
+        with self.lock:
+            self._fresh()
+            key = str(name or "").strip().lower()
+            u = self.users.get(key)
+            if not u:
+                raise KeyError("This account does not exist.")
+            u.update(salt=salt.hex(), hash=_hash(new, salt).hex())
+            u.pop("temp", None)
+            u.pop("asked", None)
+            self._save()
+            self._end_sessions(key, keep)
+        self.note("own password changed", name, ip)
+        return True
 
     def remove(self, name, by=None):
         with self.lock:
@@ -196,30 +275,42 @@ class Auth:
             if u and not u.get("asked"):
                 u["asked"] = int(now)
                 self._save()
+        self.note("asked for a new password", name, ip)
 
-    def verify(self, name, password):
+    def verify(self, name, password, ip=""):
         """Is this the password of this account? True or False; "out" after MAX_FAILS wrong ones in a row: the
         sessions of the account then end, and logging in again has its own limits. Asked again before an admin
         changes accounts. It has its own count per name, apart from logging in: a slip here must not keep
         the address from logging in, and guessing from many addresses with a stolen session must not go on."""
         key, now = str(name or "").strip().lower(), time.time()
+        own = f"own:{key}"
         with self.lock:
             self._fresh()
             user = self.users.get(key)
-        salt = bytes.fromhex(user["salt"]) if user else b"0" * 16
-        good = hmac.compare_digest(_hash(str(password or ""), salt).hex(), user["hash"] if user else "")
-        with self.lock:
-            if user and good:
-                self.fails.pop(f"own:{key}", None)
-                return True
-            n, last = self.fails.get(f"own:{key}", (0, 0))
+            n, last = self.fails.get(own, (0, 0))
             n = 1 if now - last > FAIL_PAUSE else n + 1
-            if n >= MAX_FAILS:
-                self.fails.pop(f"own:{key}", None)
+            out = n > MAX_FAILS         # attempts at the same time: the ones before this one used up the count;
+            if out:                     # the attempt that made it MAX_FAILS resets it once it was tested
                 self._end_sessions(key)
-                return "out"
-            self.fails[f"own:{key}"] = [n, now]
-            return False
+            else:
+                self.fails[own] = [n, now]  # counted before the test, and taken back when the password is right
+        if out:
+            self.note("own password wrong too often: logged out", name, ip)
+            return "out"
+        good = _check(password, user)
+        with self.lock:
+            if good is None:
+                self._undo(own)
+                raise ValueError(BUSY)
+            if good:
+                self.fails.pop(own, None)
+                return True
+            if n >= MAX_FAILS:
+                self.fails.pop(own, None)
+                self._end_sessions(key)
+                out = True
+        self.note("own password wrong too often: logged out" if out else "own password wrong", name, ip)
+        return "out" if out else False
 
     def act(self, token, role):
         """Look as a lower role for the rest of the session (an admin as corrector or viewer, a corrector as
@@ -252,12 +343,37 @@ class Auth:
         if len(self.fails) > 2000:
             self.fails = {k: v for k, v in self.fails.items() if now - v[1] < FAIL_PAUSE}
 
+    def _undo(self, key):
+        """Take back an attempt that was counted but never tested (the caller holds the lock)."""
+        n, last = self.fails.get(key, (0, 0))
+        if n > 1:
+            self.fails[key] = [n - 1, last]
+        else:
+            self.fails.pop(key, None)
+
     def _blocked(self, key, now):
         n, last = self.fails.get(key, (0, 0))
         return n >= MAX_FAILS and now - last < FAIL_PAUSE
 
     def login(self, name, password, ip):
-        """(token, user) after a right password; (None, reason) otherwise. Reasons: "wrong", "wait", "slow".
+        """(token, user) after a right password; (None, reason) otherwise. Reasons: "wrong", "wait", "slow", "busy".
+        Every attempt is written to logins.log."""
+        token, res = self._login(name, password, ip)
+        if res in ("wait", "slow", "busy") and not token:      # once per address and kind per pause: no flood
+            key, now = (res, ip if res != "slow" else str(name or "").strip().lower()), time.time()
+            with self.lock:
+                if now - self._quiet.get(key, 0) < FAIL_PAUSE:
+                    return token, res
+                if len(self._quiet) > 2000:
+                    self._quiet = {k: v for k, v in self._quiet.items() if now - v < FAIL_PAUSE}
+                self._quiet[key] = now
+        self.note("login" if token else {"wrong": "login: wrong name or password", "wait": "login: address waits",
+                                         "slow": "login: name slowed down", "busy": "login: server busy"}.get(res, res),
+                  str(name or "").strip(), ip)
+        return token, res
+
+    def _login(self, name, password, ip):
+        """See login.
 
         An address with MAX_FAILS wrong attempts waits FAIL_PAUSE. A name with that many wrong attempts, from
         whatever address, is only slowed down (one attempt per NAME_GAP seconds): a stranger who knows a name
@@ -276,15 +392,19 @@ class Auth:
             if n >= MAX_FAILS and now - last < NAME_GAP and not at_home:
                 return None, "slow"
             user = self.users.get(name.lower())
-        # always do the work of one hash, so the answer takes as long for an unknown name
-        salt = bytes.fromhex(user["salt"]) if user else b"0" * 16
-        good = hmac.compare_digest(_hash(str(password or ""), salt).hex(), user["hash"] if user else "")
+            # counted as wrong before the test: attempts at the same time see each other and cannot pass the
+            # limits; a right password takes the count back
+            for k in keys:
+                n, last = self.fails.get(k, (0, 0))
+                self.fails[k] = [1 if now - last > FAIL_PAUSE else n + 1, now]
+            self._prune(now)
+        good = _check(password, user)
         with self.lock:
-            if not (user and good):
+            if good is None:
                 for k in keys:
-                    n, last = self.fails.get(k, (0, 0))
-                    self.fails[k] = [1 if now - last > FAIL_PAUSE else n + 1, now]
-                self._prune(now)
+                    self._undo(k)
+                return None, "busy"
+            if not good:
                 return None, "wrong"
             for k in keys:
                 self.fails.pop(k, None)
@@ -316,12 +436,15 @@ class Auth:
             acting = s.get("as")
             if acting and ROLES.index(acting) < ROLES.index(real):  # the own role was lowered meanwhile
                 acting = s["as"] = None
-            return {"user": s["user"], "role": acting or real, "real": real}
+            return {"user": s["user"], "role": acting or real, "real": real,
+                    "temp": bool(self.users[s["user"].lower()].get("temp"))}
 
-    def logout(self, token):
+    def logout(self, token, ip=""):
         if token:
             with self.lock:
-                self.sessions.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+                s = self.sessions.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+            if s:
+                self.note("logout", s["user"], ip)
 
 
 def main():

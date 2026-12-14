@@ -1,0 +1,27 @@
+# The tests on Windows, Linux and macOS with the oldest and newest Python that Loghi-studio supports.
+# Only in the public repository (the working copy of the maker runs them by hand).
+name: tests
+on: [push, pull_request]
+jobs:
+  tests:
+    if: github.repository == 'stiensnet-beep/loghi-studio'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+        pillow: [with, without]
+        exclude:
+          - os: macos-latest
+            pillow: without
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: matrix.pillow == 'with'
+        run: python -m pip install pillow
+      - run: python -W ignore -m unittest tests.test_server -v
+        env:
+          PYTHONIOENCODING: utf-8

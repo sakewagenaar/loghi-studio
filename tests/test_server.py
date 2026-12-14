@@ -7,8 +7,11 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
+import importlib.util
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -90,6 +93,33 @@ class FakeEngine:
     def cleanup(self):
         self.events.append(("cleanup",))
 
+    images = None               # name -> size in bytes; None: all three are there
+    pull_fails = None           # an image whose download fails
+
+    def info(self):
+        if self.down:
+            return {"found": True, "running": False}
+        return {"found": True, "running": True, "version": "29.0.0", "arch": "x86_64", "os": "linux", "cpus": 16, "mem": 8 * 10**9}
+
+    def image_size(self, image):
+        if self.down:
+            return None
+        return (self.images or {}).get(image) if self.images is not None else 10**9
+
+    def pull(self, image, log, seen=None):
+        lines = ["2.3.2: Pulling from " + image.split(":")[0], "aaaaaa111111: Already exists",
+                 "bbbbbb222222: Pulling fs layer", "cccccc333333: Pulling fs layer", "bbbbbb222222: Download complete",
+                 "bbbbbb222222: Pull complete", "cccccc333333: Pull complete"]
+        with open(log, "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(line + "\n")
+                if seen:
+                    seen(line)
+        if image == self.pull_fails:
+            return 1
+        self.images[image] = 10**9
+        return 0
+
 PAGE = """<?xml version="1.0" encoding="UTF-8"?>
 <PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2013-07-15">
  <Page imageFilename="000001.jpg" imageWidth="1000" imageHeight="800">
@@ -143,6 +173,7 @@ class ServerTest(unittest.TestCase):
             (models / m).mkdir(parents=True)
             (models / m / "config.json").write_text("{}")
             (models / m / "charlist.txt").write_text("abc")
+            (models / m / "model.keras").write_text("x")
         (models / "no_config").mkdir()
         (models / "baseline2").mkdir()
         (models / "baseline2" / "config.yaml").write_text("x")
@@ -633,6 +664,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((vols["qbook"]["state"], vols["qbook"]["txt"]), ("done", 5))
         self.drop_book("qbook")
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow (pip install pillow)")
     def test_queue_reads_again_enlarged(self):
         from PIL import Image
         Q, E = self.queue_setup(), self.engine
@@ -674,6 +706,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge=2, model="m2"))[0], 400)
         self.drop_book("big")
 
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow (pip install pillow)")
     def test_queue_reads_again_at_scan_size(self):
         from PIL import Image
         Q, E = self.queue_setup(), self.engine
@@ -872,6 +905,765 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(a.login("beheer", pw, "10.3.3.3")[1], "slow")       # a new address has to wait
         self.assertTrue(a.login("beheer", pw, "10.0.1.1")[0])                # the address of the earlier login does not
 
+    def test_parallel_logins_keep_to_the_limits(self):
+        # many attempts at the same time: they see each other's count, and at most HASH_AT_ONCE tests run at once
+        # (each takes 16 MB), so a flood can neither pass the limits nor use up the memory of the server
+        import auth
+        a = auth.Auth(Path(TMP.name) / "accounts5")
+        pw = auth.make_password()
+        a.set_user("Beheer", "admin", pw)
+        token = a.login("beheer", pw, "10.7.0.1")[0]
+        lock, now_running, most, tested, real_hash = threading.Lock(), [0], [0], [], auth._hash
+
+        def counted(p, salt):
+            with lock:
+                now_running[0] += 1
+                most[0] = max(most[0], now_running[0])
+                tested.append(p)
+            try:
+                return real_hash(p, salt)
+            finally:
+                with lock:
+                    now_running[0] -= 1
+
+        def at_once(job, n, ready):
+            """Start n attempts while no test may run; let the tests go once `ready` holds."""
+            out = []
+            tested.clear()
+            for _ in range(auth.HASH_AT_ONCE):
+                auth._TURNS.acquire()
+            try:
+                threads = [threading.Thread(target=lambda i=i: out.append(job(i))) for i in range(n)]
+                for t in threads:
+                    t.start()
+                for _ in range(400):
+                    if ready(out):
+                        break
+                    threading.Event().wait(0.01)
+            finally:
+                for _ in range(auth.HASH_AT_ONCE):
+                    auth._TURNS.release()
+            for t in threads:
+                t.join()
+            return out
+
+        auth._hash = counted
+        try:
+            # 40 guesses at once from one address: MAX_FAILS are tested, the others wait 15 minutes untested
+            out = at_once(lambda i: a.login("niemand", f"fout{i}", "10.7.7.7")[1], 40,
+                          lambda out: len(out) == 40 - auth.MAX_FAILS)
+            self.assertEqual((out.count("wrong"), out.count("wait")), (auth.MAX_FAILS, 40 - auth.MAX_FAILS))
+            self.assertEqual(len(tested), auth.MAX_FAILS)
+            # 40 guesses at once at one name, each from another address: the name is slowed down after MAX_FAILS
+            out = at_once(lambda i: a.login("beheer", f"fout{i}", f"10.8.0.{i}")[1], 40,
+                          lambda out: len(out) == 40 - auth.MAX_FAILS)
+            self.assertEqual((out.count("wrong"), out.count("slow")), (auth.MAX_FAILS, 40 - auth.MAX_FAILS))
+            self.assertEqual(len(tested), auth.MAX_FAILS)
+            # 40 wrong own passwords at once in a session: at most MAX_FAILS tested, then the sessions end
+            out = at_once(lambda i: a.verify("beheer", f"fout{i}"), 40, lambda out: len(out) == 40 - auth.MAX_FAILS)
+            self.assertEqual((out.count(False), out.count("out")), (auth.MAX_FAILS - 1, 40 - auth.MAX_FAILS + 1))
+            self.assertEqual(len(tested), auth.MAX_FAILS)
+            self.assertIsNone(a.session(token))
+            self.assertLessEqual(most[0], auth.HASH_AT_ONCE)
+            self.assertEqual(most[0], auth.HASH_AT_ONCE)            # and they did run side by side
+        finally:
+            auth._hash = real_hash
+        # a server too busy to test: "busy", 503 on the login page, and the attempt is not counted
+        srv = server.make_server(0, a, ["loghi.example"], "/", secure=False)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        wait, auth.HASH_WAIT = auth.HASH_WAIT, 0.05
+        gap, auth.NAME_GAP = auth.NAME_GAP, 0                # the name was slowed down by the guesses above
+        for _ in range(auth.HASH_AT_ONCE):
+            auth._TURNS.acquire()
+        try:
+            self.assertEqual(a.login("beheer", pw, "10.9.0.1"), (None, "busy"))
+            self.assertNotIn("ip:10.9.0.1", a.fails)
+            self.assertRaises(ValueError, a.verify, "beheer", pw)
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/login", method="POST",
+                                         headers={"Host": "loghi.example", "Content-Type": "application/json"},
+                                         data=json.dumps({"user": "beheer", "password": pw}).encode())
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req)
+            self.assertEqual((e.exception.code, e.exception.headers.get("Retry-After")), (503, "5"))
+            self.assertEqual(json.loads(e.exception.read())["error"], auth.BUSY)
+            for _ in range(auth.HASH_AT_ONCE):
+                auth._TURNS.release()
+            self.assertTrue(a.login("beheer", pw, "10.9.0.2")[0])     # and once it is quiet again, the owner gets in
+        finally:
+            if auth._TURNS._value < auth.HASH_AT_ONCE:
+                for _ in range(auth.HASH_AT_ONCE):
+                    auth._TURNS.release()
+            auth.HASH_WAIT, auth.NAME_GAP = wait, gap
+            srv.shutdown()
+            srv.server_close()
+
+    def test_check_of_the_installation(self):
+        import health
+        import readqueue
+        (self.models / "oud").mkdir(exist_ok=True)                      # the older format: no model.keras
+        (self.models / "oud" / "config.json").write_text("{}")
+        (self.models / "oud" / "charlist.txt").write_text("abc")
+        server.QUEUE.data["models_dir"] = str(self.models)
+        try:
+            self.assertEqual(server.QUEUE.models(), ["m1", "m2"])        # not offered for reading
+            code, h = self.call("/api/health?fresh=1")
+            self.assertEqual(code, 200)
+            self.assertTrue(h["system"]["python_ok"])
+            self.assertTrue(h["settings"]["writable"])
+            self.assertEqual((h["collections"]["count"], h["collections"]["missing"]), (1, []))
+            self.assertEqual((h["docker"]["running"], h["docker"]["cpus"]), (True, 16))
+            self.assertEqual([i["name"] for i in h["images"]], list(health.IMAGES))
+            self.assertEqual([i["size"] for i in h["images"]], [10**9] * 3)
+            m = h["models"]
+            self.assertEqual((m["exists"], m["line_found"], m["line_missing"], m["reading"]), (True, True, [], ["m1", "m2"]))
+            self.assertEqual(m["default"], "m1")
+            self.assertEqual({x["name"]: x["why"] for x in m["skipped"]}, {"no_config": "config", "oud": "keras"})
+            self.assertTrue(h["disks"] and all(d["free"] > 0 for d in h["disks"]))
+            self.assertIn("settings", [w for d in h["disks"] for w in d["for"]])
+            self.assertEqual(h["pull"]["running"], False)
+            self.assertEqual(h["need"]["version"], readqueue.LOGHI_VERSION)
+            # a missing line model is named file by file
+            (self.models / "baseline2" / "model_best_mIoU.pth").rename(self.models / "baseline2" / "weg.pth")
+            try:
+                self.assertEqual(self.call("/api/health?fresh=1")[1]["models"]["line_missing"], ["model_best_mIoU.pth"])
+            finally:
+                (self.models / "baseline2" / "weg.pth").rename(self.models / "baseline2" / "model_best_mIoU.pth")
+            # the answer is kept a short while, unless asked fresh
+            server.QUEUE.data["models_dir"] = ""
+            self.assertEqual(self.call("/api/health")[1]["models"]["reading"], ["m1", "m2"])
+            self.assertEqual(self.call("/api/health?fresh=1")[1]["models"], dict(m, dir="", exists=False, line_found=False,
+                                                                                  reading=[], skipped=[], default=None))
+            server.QUEUE.data["models_dir"] = str(self.models)
+            # downloading the images that are missing: one after another, counted per part
+            self.assertEqual(self.call("/api/health/pull", "POST", {})[0], 400)          # all there already
+            self.engine.images = {readqueue.IMG_TOOL: 5 * 10**8}
+            code, p = self.call("/api/health/pull", "POST", {})
+            self.assertEqual((code, p["running"]), (202, True))
+            for _ in range(200):
+                p = self.call("/api/health")[1]["pull"]
+                if not p["running"]:
+                    break
+                threading.Event().wait(0.02)
+            self.assertEqual((p["running"], p["error"], p["pulled"]), (False, None, [readqueue.IMG_LAYPA, readqueue.IMG_HTR]))
+            self.assertEqual((p["layers"], p["done"]), (3, 3))
+            self.assertTrue(all(i["size"] for i in self.call("/api/health")[1]["images"]))   # asked again after the download
+            log = Path(TMP.name) / "cache" / "logs" / "images.log"
+            self.assertIn("Pulling fs layer", log.read_text(encoding="utf-8"))
+            # a download that fails: the page hears which image, and the rest is not tried
+            self.engine.images, self.engine.pull_fails = {}, readqueue.IMG_HTR
+            self.call("/api/health/pull", "POST", {})
+            for _ in range(200):
+                p = self.call("/api/health")[1]["pull"]
+                if not p["running"]:
+                    break
+                threading.Event().wait(0.02)
+            self.assertEqual((p["error"], p["pulled"]), (readqueue.IMG_HTR, [readqueue.IMG_LAYPA]))
+            # without Docker: images unknown, and nothing to download
+            self.engine.down = True
+            h = self.call("/api/health?fresh=1")[1]
+            self.assertEqual((h["docker"]["running"], [i["size"] for i in h["images"]]), (False, [None] * 3))
+            code, r = self.call("/api/health/pull", "POST", {})
+            self.assertEqual((code, r["error"]), (400, "Docker is not running."))
+        finally:
+            self.engine.down, self.engine.images, self.engine.pull_fails = False, None, None
+            server.HEALTH.pulling.update(running=False, error=None, finished=None, pulled=[])
+            import shutil
+            shutil.rmtree(self.models / "oud", ignore_errors=True)
+        # the page: every state has a word, and every text of the check is translated
+        page = (Path(server.HERE) / "index.html").read_text(encoding="utf-8")
+        for word in ('ok: "In order"', 'warn: "Look at this"', 'missing: "Missing"', 'info: "Note"'):
+            self.assertIn(word, page)
+
+    def test_queue_settings_docker_and_free_space(self):
+        Q, E, B = self.queue_setup(), self.engine, server.BOOKS
+        # the other settings can be saved while the models folder is still empty
+        code, q = self.call("/api/queue/settings", "PUT", {"cpus": 3, "chunk": 5, "models_dir": ""})
+        self.assertEqual((code, q["settings"]["cpus"], q["settings"]["models_dir"]), (200, 3, ""))
+        self.assertIn("models is not set", q["problem"])
+        self.assertEqual(self.call("/api/queue/settings", "PUT", {"models_dir": str(self.models / "nope")})[0], 400)
+        # the free disk space is a setting, used by adding books and by the check
+        old = B._min_free
+        B.min_free_gb = None
+        try:
+            self.assertEqual(B.min_free_gb, 25)
+            self.assertEqual(self.call("/api/queue/settings", "PUT", {"min_free_gb": 0})[0], 400)
+            q = self.call("/api/queue/settings", "PUT", {"min_free_gb": 40})[1]
+            self.assertEqual((q["settings"]["min_free_gb"], B.min_free_gb), (40, 40))
+            self.assertEqual(self.call("/api/health?fresh=1")[1]["need"]["free"], 40e9)
+            src = Path(TMP.name) / "vol"
+            src.mkdir(exist_ok=True)
+            (src / "000001.jpg").write_bytes(b"\xff\xd8")
+            q = self.call("/api/queue/settings", "PUT", {"min_free_gb": 10000})[1]
+            code, r = self.call("/api/books", "POST", {"collection": "proef", "kind": "folder", "book": "vol", "path": str(src)})
+            self.assertEqual(code, 400)
+            self.assertIn("(10000 GB must stay free)", r["error"])
+        finally:
+            self.call("/api/queue/settings", "PUT", {"min_free_gb": 25})
+            B.min_free_gb = old
+        # Docker is part of the problem line of the queue page, asked at most every half minute
+        self.queue_setup()
+        E.down, Q._docker = True, (0.0, None)
+        try:
+            q = self.call("/api/queue")[1]
+            self.assertEqual(q["problem"], "Docker is not running.")
+            E.down = False
+            self.assertEqual(self.call("/api/queue")[1]["problem"], "Docker is not running.")     # kept
+            Q._docker = (0.0, None)
+            self.assertIsNone(self.call("/api/queue")[1]["problem"])
+        finally:
+            E.down = False
+        # what Docker itself says: not installed, no permission (Linux), not running
+        import subprocess
+        import types
+        d = readqueue.DockerEngine()
+        d.exe = str(Path(TMP.name) / "no-docker.exe")
+        which, run, rsys = readqueue.shutil.which, readqueue.subprocess.run, readqueue.sys
+        try:
+            readqueue.shutil.which = lambda name: None
+            self.assertIn("not installed", d.available())
+            self.assertEqual(d.info()["said"], None)
+            readqueue.shutil.which = lambda name: d.exe
+            answer = {"err": "permission denied while trying to connect to the Docker daemon socket"}
+            readqueue.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 1, "", answer["err"])
+            self.assertIn("usermod -aG docker", d.available())
+            answer["err"] = "Cannot connect to the Docker daemon"
+            readqueue.sys = types.SimpleNamespace(platform="linux")
+            self.assertIn("systemctl start docker", d.available())
+            readqueue.sys = types.SimpleNamespace(platform="win32")
+            self.assertIn("Start Docker Desktop", d.available())
+            self.assertIn("Start Docker Desktop", d.info()["said"])
+            readqueue.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "29.0.0", "")
+            self.assertIsNone(d.available())
+            # a Mac with an M processor: reading does not work, whatever Docker says; an Intel Mac goes on
+            machine = readqueue.platform.machine
+            try:
+                readqueue.sys = types.SimpleNamespace(platform="darwin")
+                readqueue.platform.machine = lambda: "arm64"
+                self.assertIn("M processor", d.available())
+                readqueue.platform.machine = lambda: "x86_64"
+                self.assertIsNone(d.available())
+            finally:
+                readqueue.platform.machine = machine
+        finally:
+            readqueue.shutil.which, readqueue.subprocess.run, readqueue.sys = which, run, rsys
+        # Linux and macOS: the containers run as the own user; Windows has no user number
+        seen = []
+        call = readqueue.subprocess.call
+        had = hasattr(readqueue.os, "getuid")
+        try:
+            readqueue.subprocess.call = lambda argv, **k: seen.append(argv) or 0
+            readqueue.os.getuid, readqueue.os.getgid = (lambda: 1001), (lambda: 100)
+            d.run("n", "img", ["-x"], ["cmd"], TMP.name, 2, Path(TMP.name) / "run.log")
+            self.assertEqual(seen[-1][seen[-1].index("--user") + 1], "1001:100")
+            self.assertLess(seen[-1].index("--user"), seen[-1].index("img"))
+            if not had:
+                del readqueue.os.getuid, readqueue.os.getgid
+                d.run("n", "img", ["-x"], ["cmd"], TMP.name, 2, Path(TMP.name) / "run.log")
+                self.assertNotIn("--user", seen[-1])
+        finally:
+            readqueue.subprocess.call = call
+            if not had:
+                for n in ("getuid", "getgid"):
+                    if hasattr(readqueue.os, n):
+                        delattr(readqueue.os, n)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow (pip install pillow)")
+    def test_queue_reads_copies_and_again_from_the_page(self):
+        Q, E = self.queue_setup(), self.engine
+        book = self.make_book("kopie", 2)
+        same = []
+        run = E.run
+        def spy(name, image, opts, cmd, work, cpus, log):
+            if name.endswith("-lines"):
+                same.extend(os.path.samefile(f, book / f.name) for f in Path(work).glob("*.jpg"))
+            return run(name, image, opts, cmd, work, cpus, log)
+        E.run = spy
+        try:
+            body = {"collection": "proef", "books": ["kopie"], "model": "m1"}
+            self.assertEqual(self.call("/api/queue", "POST", body)[0], 201)
+            Q.run_pending()
+            self.assertEqual(same, [False, False])           # Loghi works on copies, never on the scans themselves
+            # reading again, enlarged when the scans are small: needs Pillow, and says so
+            import importlib.util
+            find = readqueue.importlib.util.find_spec
+            readqueue.importlib.util.find_spec = lambda name: None if name == "PIL" else find(name)
+            try:
+                code, r = self.call("/api/queue", "POST", dict(body, enlarge="auto"))
+                self.assertEqual(code, 400)
+                self.assertIn("pip install pillow", r["error"])
+                self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge=1))[0], 201)    # scan size: no Pillow needed
+            finally:
+                readqueue.importlib.util.find_spec = find
+            self.call("/api/queue/" + self.call("/api/queue")[1]["items"][-1]["id"], "DELETE")
+            from PIL import Image
+            for f in book.glob("*.jpg"):
+                Image.new("RGB", (10, 8), "white").save(f)
+            code, r = self.call("/api/queue", "POST", dict(body, enlarge="auto"))
+            self.assertEqual((code, r["added"][0]["enlarge"], r["added"][0]["total"]), (201, 2, 2))   # small scans: twice
+            self.assertEqual(self.call("/api/queue", "POST", dict(body, enlarge="big"))[0], 400)
+        finally:
+            E.run = run
+            self.drop_book("kopie")
+
+    def test_scan_names_that_cannot_be_shown(self):
+        B = server.BOOKS
+        old = B._min_free
+        B.min_free_gb = 0
+        src = Path(TMP.name) / "namen"
+        src.mkdir(exist_ok=True)
+        for n in ("scan (1).jpg", "scan_1.jpg", "a b.JPG", "000004.jpg"):
+            (src / n).write_bytes(b"\xff\xd8" + n.encode())
+        try:
+            self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "folder", "book": "namen", "path": str(src)})[0], 201)
+            B.run_pending()
+            job = self.call("/api/jobs")[1][0]
+            self.assertEqual(job["state"], "done")
+            self.assertIn("2 got a name without spaces or brackets", job["message"])
+            dest = self.root / "namen"
+            self.assertEqual(sorted(f.name for f in dest.glob("*.*") if not f.name.startswith(".")),
+                             ["000004.jpg", "a_b.jpg", "scan_1.jpg", "scan_1_2.jpg"])
+            self.assertEqual((dest / "scan_1_2.jpg").read_bytes(), b"\xff\xd8scan (1).jpg")
+            self.assertEqual((dest / "scan_1.jpg").read_bytes(), b"\xff\xd8scan_1.jpg")      # a good name stays
+            kept = json.loads((dest / ".loghi-studio-names.json").read_text(encoding="utf-8"))["names in the copy"]
+            self.assertEqual(kept, {"a_b.jpg": "a b.JPG", "scan_1_2.jpg": "scan (1).jpg"})
+            self.assertEqual(sorted(f.name for f in src.iterdir()), ["000004.jpg", "a b.JPG", "scan (1).jpg", "scan_1.jpg"])
+            # a scan with such a name put in a book by hand: counted, not offered, and named in the check
+            (dest / "los (2).jpg").write_bytes(b"\xff\xd8")
+            server._vol_cache.clear()
+            vol = {v["name"]: v for v in self.call("/api/volumes?c=proef")[1]}["namen"]
+            self.assertEqual((vol["scans"], vol["bad_names"]), (5, 1))
+            self.assertNotIn("los (2).jpg", [s["file"] for s in self.call("/api/scans?c=proef&v=namen")[1]])
+            co = self.call("/api/health?fresh=1")[1]["collections"]
+            self.assertEqual(co["bad_names"], [{"title": "Proef", "scans": 1, "books": ["namen"]}])
+            # a collection whose folder holds the scans itself, without book folders
+            loose = Path(TMP.name) / "los"
+            loose.mkdir(exist_ok=True)
+            (loose / "000001.jpg").write_bytes(b"\xff\xd8")
+            (loose / "000002.jpg").write_bytes(b"\xff\xd8")
+            code, c = self.call("/api/collections", "POST", {"title": "Los", "root": str(loose)})
+            self.assertEqual(code, 201)
+            try:
+                co = self.call("/api/health?fresh=1")[1]["collections"]
+                self.assertEqual(co["loose_scans"], [{"title": "Los", "scans": 2}])
+                self.assertEqual(self.call("/api/browse?path=" + urllib.parse.quote(str(loose)))[1]["images"], 2)
+            finally:
+                self.call(f"/api/collections/{c['id']}", "DELETE")
+        finally:
+            B.min_free_gb = old
+            import shutil
+            shutil.rmtree(self.root / "namen", ignore_errors=True)
+            server._vol_cache.clear()
+
+    def test_own_password_and_the_log_of_logins(self):
+        import auth
+        home = Path(TMP.name) / "accounts-own"
+        accounts = auth.Auth(home)
+        given = auth.make_password()
+        accounts.set_user("Anna", "corrector", given)
+        srv = server.make_server(0, accounts, ["loghi.example"], "/", secure=False)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def call(path, method="GET", body=None, cookie=None, ip="10.0.0.1"):
+            h = {"Host": "loghi.example", "X-Forwarded-For": ip}
+            if body is not None:
+                h["Content-Type"] = "application/json"
+            if cookie:
+                h["Cookie"] = cookie
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method, headers=h,
+                                         data=json.dumps(body).encode() if body is not None else None)
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read().decode("utf-8") or "null"), r.headers
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode("utf-8") or "null"), e.headers
+
+        def login(pw, ip="10.0.0.1"):
+            code, _, head = call("/api/login", "POST", {"user": "anna", "password": pw}, ip=ip)
+            return head["Set-Cookie"].split(";")[0] if code == 200 else code
+        try:
+            one, two = login(given), login(given, "10.0.0.2")
+            code, me, head = call("/api/me", cookie=one)
+            self.assertEqual((code, me["temp"]), (200, True))                   # still the password that was given
+            self.assertEqual(head["Server"], "LoghiStudio")                     # no versions for visitors
+            new = "lange wandeling langs de dijk 7"
+            for body, want in (({"password": "wrong", "new": new}, 403), ({"password": given, "new": "kort"}, 400),
+                               ({"password": given, "new": "  ANNA "}, 400), ({"password": given, "new": given}, 400)):
+                self.assertEqual(call("/api/me/password", "POST", body, cookie=one)[0], want, body)
+            self.assertEqual(call("/api/me/password", "POST", {"password": given, "new": new}, cookie=one)[0], 200)
+            self.assertEqual(call("/api/me", cookie=one)[1]["temp"], False)
+            self.assertEqual(call("/api/me", cookie=two)[0], 401)                # the other session ended
+            self.assertEqual(login(given), 401)
+            self.assertTrue(str(login(new)).startswith("ls_session="))
+            self.assertEqual(accounts.accounts(), [{"name": "Anna", "role": "corrector", "asked": None, "temp": False}])
+            self.assertEqual(call("/api/logout", "POST", {}, cookie=one)[0], 200)
+            # five wrong own passwords in a row end the sessions, as for an admin who changes accounts
+            three = login(new)
+            for i in range(auth.MAX_FAILS - 1):
+                self.assertEqual(call("/api/me/password", "POST", {"password": "x", "new": new + "!"}, cookie=three)[0], 403)
+            self.assertEqual(call("/api/me/password", "POST", {"password": "x", "new": new + "!"}, cookie=three)[0], 401)
+            self.assertEqual(call("/api/me", cookie=three)[0], 401)
+            # every login, logout and change is in the log, with the address; nothing of a password
+            log = (home / "logins.log").read_text(encoding="utf-8")
+            rows = [l.split("\t") for l in log.splitlines()]
+            whats = [r[1] for r in rows]
+            for want in ("account made on the server itself", "login", "login: wrong name or password", "own password wrong",
+                         "own password changed", "logout", "own password wrong too often: logged out"):
+                self.assertIn(want, whats)
+            self.assertIn(["login", "anna", "10.0.0.2"], [r[1:] for r in rows])
+            self.assertIn(["own password changed", "Anna", "10.0.0.1"], [r[1:] for r in rows])
+            self.assertNotIn(new, log)
+            self.assertNotIn(given, log)
+            accounts.note("a\nforged line\tx", "naam\r\n", "1.2.3.4")         # one line, whatever is typed
+            self.assertEqual((home / "logins.log").read_text(encoding="utf-8").count("\n"), len(rows) + 1)
+            # at LOG_MAX the log moves to logins.log.1
+            old_max = auth.LOG_MAX
+            auth.LOG_MAX = 10
+            try:
+                accounts.note("one more", "anna")
+            finally:
+                auth.LOG_MAX = old_max
+            self.assertEqual((home / "logins.log").read_text(encoding="utf-8").count("\n"), 1)
+            self.assertTrue((home / "logins.log.1").exists())
+        finally:
+            srv.shutdown()
+            srv.server_close()
+        # on the own computer the Server header still says the version
+        self.assertEqual(urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/version").headers["Server"],
+                         "LoghiStudio/" + server.VERSION)
+
+    def test_corrections_two_correctors_in_one_book(self):
+        import corrections
+        C = server.CORR
+        store = Path(TMP.name) / "settings" / "corrections" / "proef" / "0001.jsonl"
+        kept = store.read_bytes() if store.exists() else None
+        C._claims.clear()
+        try:
+            store.unlink(missing_ok=True)
+            C._cache.clear()
+            # "next line" never hands the same line to two correctors at once
+            a = C.next("proef", "0001", user="anna")
+            b = C.next("proef", "0001", user="bert")
+            self.assertEqual(a, {"scan": "000001", "n": 1})
+            self.assertEqual(b, {"scan": "000001", "n": 2})
+            self.assertEqual(C.next("proef", "0001", user="anna"), a)          # the own line, asked again
+            self.assertEqual(C.next("proef", "0001", "000001", 1, user="anna"), {"scan": "000001", "n": 3})
+            self.assertEqual(C.next("proef", "0001", user="bert"), a)          # anna went on: line 1 is free again
+            old = corrections.CLAIM_TIME
+            corrections.CLAIM_TIME = 0
+            try:
+                self.assertEqual(C.next("proef", "0001", user="carla"), a)     # a hand-out expires
+            finally:
+                corrections.CLAIM_TIME = old
+            # a save that did not see the check of somebody else is refused, with who saved what
+            first = C.save("proef", "0001", "000001", "l2", "ende Aeffke Claeses", "checked", "anna", seen=None)
+            at = first["line"]["rev"]
+            with self.assertRaises(corrections.Conflict) as cm:
+                C.save("proef", "0001", "000001", "l2", "ende Affke Claeses", "checked", "bert", seen=None)
+            self.assertEqual((cm.exception.entry["user"], cm.exception.entry["text"]), ("anna", "ende Aeffke Claeses"))
+            self.assertEqual(C._load("proef", "0001")["000001"]["l2"]["user"], "anna")   # nothing written
+            C.save("proef", "0001", "000001", "l2", "ende Aeffke Claeses!", "checked", "anna", seen=None)   # the own check
+            # over the web: 409 with the facts; saving again after seeing it replaces the line
+            code, r = self.call("/api/corrections", "POST", {"collection": "proef", "book": "0001", "scan": "000001",
+                                                             "line": "l2", "text": "x y", "state": "checked", "seen": at})
+            self.assertEqual((code, r["user"], r["text"]), (409, "anna", "ende Aeffke Claeses!"))
+            code, r = self.call("/api/corrections", "POST", {"collection": "proef", "book": "0001", "scan": "000001",
+                                                             "line": "l2", "text": "x y", "state": "checked", "seen": r["rev"]})
+            self.assertEqual((code, r["line"]["text"], r["line"]["by"]), (201, "x y", "local"))
+            # a page from before this version sends no "seen": saved as before
+            self.assertEqual(self.call("/api/corrections", "POST", {"collection": "proef", "book": "0001", "scan": "000001",
+                                                                    "line": "l3", "text": "z", "state": "checked"})[0], 201)
+        finally:
+            C._claims.clear()
+            if kept is None:
+                store.unlink(missing_ok=True)
+            else:
+                store.write_bytes(kept)
+            C._cache.clear()
+            C._sums.clear()
+
+    def test_search_cache_is_json(self):
+        cache = Path(TMP.name) / "cache"
+        server._indexes.pop("proef", None)
+        (cache / "proef.json").unlink(missing_ok=True)
+        cache.mkdir(exist_ok=True)
+        (cache / "proef.pkl").write_bytes(b"cos\nsystem\n(S'echo pickle ran'\ntR.")      # what an old version left
+        ix = server.index_for("proef")
+        ix.refresh()
+        data = json.loads((cache / "proef.json").read_text(encoding="utf-8"))
+        self.assertEqual((data["version"], sorted(data["vols"])), (2, ["0001"]))
+        self.assertFalse((cache / "proef.pkl").exists())
+        again = server.TextIndex("proef")                                     # the next start reads it
+        self.assertEqual(sorted(again.vols), ["0001"])
+        self.assertEqual(again.vols["0001"][2][0][0], "000001")
+        again.refresh()
+        self.assertEqual(again.search("Haijes")["total"], ix.search("Haijes")["total"])
+        for bad in ('{"version": 2, "vols": {"0001": [1, 2, [["000001", ["a"], []]]]}}', '{"version": 2, "vols": []}',
+                    '{"version": 1, "vols": {}}', "not json"):
+            (cache / "proef.json").write_text(bad, encoding="utf-8")
+            self.assertEqual(server.TextIndex("proef").vols, {}, bad)        # a damaged cache is made anew
+        (cache / "proef.json").unlink()
+        server._indexes.pop("proef", None)
+
+    @unittest.skipUnless(importlib.util.find_spec("tools_public_export"), "only in the working copy (it reads deploy_nas.sh)")
+    def test_every_module_of_the_server_goes_along(self):
+        # a module that server.py imports but that is left out of the Docker image or the public copy
+        # makes the server fail at its start there
+        import re
+        import tools_public_export
+        here = Path(server.HERE)
+        own = {p.stem for p in here.glob("*.py")}
+        used = {m for m in re.findall(r"^\s*import (\w+)", (here / "server.py").read_text(encoding="utf-8"), re.M) if m in own}
+        used |= {m for name in list(used) for m in re.findall(r"^\s*import (\w+)", (here / f"{name}.py").read_text(encoding="utf-8"), re.M)
+                 if m in own}
+        self.assertIn("health", used)
+        docker = (here / "deploy" / "Dockerfile").read_text(encoding="utf-8")
+        nas = (here / "deploy" / "deploy_nas.sh").read_text(encoding="utf-8")
+        for m in sorted(used | {"server"}):
+            self.assertRegex(docker, rf"COPY [^\n]*\b{m}\.py\b", m)
+            self.assertRegex(nas, rf"for f in [^\n]*\b{m}\.py\b", m)
+            self.assertIn(f"{m}.py", tools_public_export.FILES, m)
+        for name in ("launch.py", "start_loghi_studio.bat", "stop_loghi_studio.bat", "start_loghi_studio.sh", "stop_loghi_studio.sh"):
+            self.assertIn(name, tools_public_export.FILES, name)
+            self.assertTrue((here / name).is_file(), name)
+
+    def test_launch_starts_waits_and_stops(self):
+        # start_loghi_studio / stop_loghi_studio: start, wait until it answers, say so; stop, also when asked twice
+        import socket
+        import subprocess
+        import launch
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        home = Path(TMP.name) / "launch"
+        env = dict(os.environ, LOGHI_STUDIO_SETTINGS=str(home / "settings"), LOGHI_STUDIO_CACHE=str(home / "cache"),
+                   LOGHI_STUDIO_LANG="en", PYTHONIOENCODING="utf-8")
+        env.pop("LOGHI_MODE", None)
+
+        def run(*args):
+            r = subprocess.run([sys.executable, "launch.py", *args, str(port), "--no-browser"], cwd=str(server.HERE),
+                               capture_output=True, text=True, encoding="utf-8", env=env, timeout=120, stdin=subprocess.DEVNULL)
+            return r.returncode, r.stdout
+        try:
+            code, out = run("start")
+            self.assertEqual(code, 0, out)
+            self.assertIn(f"Loghi-studio runs at http://127.0.0.1:{port}/", out)
+            pid = json.loads(launch.pid_file(port).read_text(encoding="utf-8"))
+            self.assertEqual(Path(pid["program"]), Path(server.HERE))
+            self.assertEqual(launch.port_owner(port), pid["pid"])          # the process that really holds the port
+            self.assertEqual(run("start"), (0, f"Loghi-studio is already running: http://127.0.0.1:{port}/\n"))
+            self.assertEqual(run("status")[0], 0)
+            code, out = run("stop")
+            self.assertEqual((code, out), (0, "Stopping Loghi-studio…\nLoghi-studio has stopped.\n"))
+            self.assertFalse(launch.port_in_use(port))
+            self.assertFalse(launch.pid_file(port).exists())
+            self.assertEqual(run("stop"), (0, f"Loghi-studio is not running (port {port}).\n"))
+            self.assertEqual(run("status")[0], 1)
+            # a server that fails at its start: the reason is shown instead of an empty browser page
+            env["LOGHI_MODE"], env["LOGHI_HOSTS"] = "server", ""
+            code, out = run("start")
+            self.assertEqual(code, 1)
+            self.assertIn("Loghi-studio did not start. What it said", out)
+            self.assertIn("Server mode needs LOGHI_HOSTS", out)
+            # what the server said is kept: every start adds to cache/server.err, after a line with the time
+            err = (home / "cache" / "server.err").read_text(encoding="utf-8")
+            self.assertEqual(err.count("=== "), 2)
+            self.assertIn("Server mode needs LOGHI_HOSTS", err)
+            code, out = run("start")
+            self.assertEqual(out.count("Server mode needs LOGHI_HOSTS"), 1)       # only what this start said
+            self.assertEqual((home / "cache" / "server.err").read_text(encoding="utf-8").count("=== "), 3)
+        finally:
+            if launch.is_loghi(port):
+                launch.call(port, "/api/shutdown", {"force": True})
+
+    def test_launch_never_ends_another_program(self):
+        # an old pid file can name a process number that another program has by now: it is never ended
+        import socket
+        import subprocess
+        import launch
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            launch.pid_file(port).write_text(json.dumps({"pid": other.pid, "program": str(server.HERE)}), encoding="utf-8")
+            self.assertFalse(launch._end(port))
+            self.assertIsNone(other.poll())                     # still running
+            with socket.socket() as holder:                     # also not while some program holds the port
+                holder.bind(("127.0.0.1", port))
+                holder.listen()
+                self.assertFalse(launch._end(port))
+                self.assertIsNone(other.poll())
+        finally:
+            other.kill()
+            other.wait()
+            launch.pid_file(port).unlink(missing_ok=True)
+
+    def test_check_round_two(self):
+        import re
+        import auth
+        import launch
+        # every tab of the page can be opened (the tab My password was not in TABS)
+        page = (server.HERE / "index.html").read_text(encoding="utf-8")
+        tabs = set(re.findall(r'<button role="tab"[^>]* id="tab-([a-z]+)"', page))
+        self.assertIn("mypw", tabs)
+        listed = set(re.search(r"const TABS = \[([^\]]*)\]", page).group(1).replace('"', "").replace(" ", "").split(","))
+        self.assertTrue(tabs and tabs <= listed, tabs - listed)
+        # stop asks the server itself: its 409 while reading is asked about, never forced by itself
+        sent = []
+
+        def fake_call(port, path, body=None, timeout=3):
+            sent.append(body)
+            if path == "/api/shutdown" and not (body or {}).get("force"):
+                return {"error": "reading", "reading": "0002 (proef)", "status": 409}
+            return {"ok": True}
+        saved = launch.is_loghi, launch.call, launch.port_in_use
+        try:
+            launch.is_loghi, launch.call, launch.port_in_use = (lambda p: True), fake_call, (lambda p: False)
+            self.assertEqual(launch.stop(1, answer=lambda q: False), 1)
+            self.assertEqual(sent, [{}])                                    # no force without a yes
+            sent.clear()
+            self.assertEqual(launch.stop(1, answer=lambda q: True), 0)
+            self.assertEqual(sent, [{}, {"force": True}])
+        finally:
+            launch.is_loghi, launch.call, launch.port_in_use = saved
+        # a start finds another copy on the port and says so, instead of opening the old one
+        saved = launch.is_loghi
+        launch.pid_file(1).write_text(json.dumps({"pid": 1, "program": str(Path(TMP.name) / "elders")}), encoding="utf-8")
+        try:
+            launch.is_loghi = lambda p: True
+            self.assertEqual(launch.start(1, browser=False), 1)
+        finally:
+            launch.is_loghi = saved
+            launch.pid_file(1).unlink(missing_ok=True)
+        # a corrections file whose last line was torn inside a letter: the book still opens and saves
+        C = server.CORR
+        store = Path(TMP.name) / "settings" / "corrections" / "proef" / "0001.jsonl"
+        kept = store.read_bytes() if store.exists() else None
+        try:
+            store.parent.mkdir(parents=True, exist_ok=True)
+            store.write_bytes('{"scan": "000001", "line": "l1", "state": "checked", "text": "Aeffk'.encode() + "é".encode()[:1])
+            C._cache.clear()
+            self.assertEqual(C._load("proef", "0001"), {})
+            C.save("proef", "0001", "000001", "l2", "ende", "checked", "anna")
+            self.assertEqual(list(C._load("proef", "0001")["000001"]), ["l2"])
+            # a viewer gets a line, but claims none; correctors are handed different lines
+            C._claims.clear()
+            C.next("proef", "0001", user=None)
+            self.assertEqual(C._claims, {})
+            got = []
+            threads = [threading.Thread(target=lambda u=u: got.append(C.next("proef", "0001", user=u))) for u in ("a", "b")]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            self.assertTrue(all(got))
+            self.assertEqual(len({(g["scan"], g["n"]) for g in got}), 2)
+        finally:
+            C._claims.clear()
+            if kept is None:
+                store.unlink(missing_ok=True)
+            else:
+                store.write_bytes(kept)
+            C._cache.clear()
+        # an own password must be text of a sane length
+        a = auth.Auth(Path(TMP.name) / "accounts-round2")
+        a.set_user("Bert", "corrector", "begin wachtwoord 1")
+        for bad in (12345678901234567890, "x" * (auth.MAX_LENGTH + 1)):
+            with self.assertRaises(ValueError):
+                a.change_own("Bert", "begin wachtwoord 1", bad)
+        # an address that waits is written to logins.log once per pause, not once per attempt
+        for i in range(auth.MAX_FAILS + 30):
+            a.login("bert", "fout", "10.9.9.9")
+        whats = [l.split("\t")[1] for l in (a.file.parent / "logins.log").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(whats.count("login: address waits"), 1)
+        # the public copy: .bat files with CRLF, .sh files executable (the export tool is only in the working copy)
+        if importlib.util.find_spec("tools_public_export") is None:
+            return
+        out = Path(TMP.name) / "public-round2"
+        import tools_public_export
+        saved_argv = sys.argv
+        try:
+            sys.argv = ["tools_public_export.py", str(out)]
+            tools_public_export.main()
+        finally:
+            sys.argv = saved_argv
+        bat = (out / "start_loghi_studio.bat").read_bytes()
+        self.assertEqual(bat.count(b"\r\n"), bat.count(b"\n"))
+        self.assertNotIn(b"\r\r", bat)
+
+    def test_install_pillow_from_the_page(self):
+        import subprocess
+        import health
+        asked, answer = [], {"code": 0, "err": ""}
+        run = health.subprocess.run
+        try:
+            health.subprocess.run = lambda argv, **k: asked.append(argv) or subprocess.CompletedProcess(argv, answer["code"], "", answer["err"])
+            code, r = self.call("/api/health/pillow", "POST", {})
+            self.assertEqual(code, 200, r)
+            self.assertEqual(asked[-1][:5], [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"])
+            self.assertEqual(asked[-1][-1], "pillow")
+            answer.update(code=1, err="error: externally-managed-environment")
+            code, r = self.call("/api/health/pillow", "POST", {})
+            self.assertEqual(code, 400)
+            self.assertIn("sudo apt install python3-pil", r["error"])
+            answer.update(err="/usr/bin/python3: No module named pip")
+            self.assertIn("pip is not installed", self.call("/api/health/pillow", "POST", {})[1]["error"])
+            answer.update(err="network down")
+            self.assertIn("python -m pip install pillow", self.call("/api/health/pillow", "POST", {})[1]["error"])
+            self.assertFalse(server.HEALTH.installing)          # free again after every attempt
+        finally:
+            health.subprocess.run = run
+        # the page says on Home that Pillow is recommended, and offers the button in Check
+        page = (server.HERE / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="check-pillow-go"', page)
+        self.assertIn("if (!h.system.pillow) said.push(", page)
+
+    def test_launch_offers_the_settings_of_an_earlier_copy(self):
+        import launch
+        root = Path(TMP.name) / "copies"
+        old, new = root / "loghi-studio-0.8.0", root / "loghi-studio-1.0.0"
+        for d in (old, new, root / "other"):
+            d.mkdir(parents=True)
+        (old / "server.py").write_text("")
+        (new / "server.py").write_text("")
+        (old / "settings" / "corrections" / "bildt").mkdir(parents=True)
+        (old / "settings" / "collections.json").write_text(json.dumps({"collections": [{"id": "bildt"}, {"id": "x"}]}))
+        (old / "settings" / "corrections" / "bildt" / "0001.jsonl").write_text("{}\n")
+        self.assertEqual(launch.earlier_copies(new), [old])
+        self.assertEqual(launch.describe(old), (2, 1))
+        asked = []
+        self.assertFalse(launch.take_over_settings(new, answer=lambda q: asked.append(q) or False, env={}))
+        self.assertEqual((len(asked), (new / "settings").exists()), (1, False))
+        self.assertFalse(launch.take_over_settings(new, answer=lambda q: True, env={"LOGHI_STUDIO_SETTINGS": "x"}))
+        self.assertTrue(launch.take_over_settings(new, answer=lambda q: True, env={}))
+        self.assertEqual((new / "settings" / "corrections" / "bildt" / "0001.jsonl").read_text(), "{}\n")
+        self.assertTrue((old / "settings" / "collections.json").exists())        # the earlier copy is not changed
+        self.assertFalse(launch.take_over_settings(new, answer=lambda q: True, env={}))   # it has settings now
+
+    def test_shutdown_on_request(self):
+        stopped, real = [], server._exit
+        server._exit = stopped.append
+        item = {"id": "x1", "collection": "proef", "book": "0002", "state": "running"}
+        try:
+            server.QUEUE.data["items"].append(item)
+            code, r = self.call("/api/shutdown", "POST", {})
+            self.assertEqual((code, r["reading"]), (409, "0002 (proef)"))
+            self.assertEqual(stopped, [])
+            server.QUEUE.data["items"].remove(item)
+            self.assertEqual(self.call("/api/shutdown", "POST", {})[0], 202)
+            for _ in range(100):
+                if stopped:
+                    break
+                threading.Event().wait(0.05)
+            self.assertEqual(stopped, [0])
+            self.assertTrue(server.CORR.lock.acquire(timeout=5))          # the locks were given back
+            server.CORR.lock.release()
+        finally:
+            server._exit = real
+            if item in server.QUEUE.data["items"]:
+                server.QUEUE.data["items"].remove(item)
+
     def test_damaged_file_gives_a_plain_answer(self):
         bad = self.root / "0002" / "page" / "000001.xml"
         bad.write_text("<PcGts><Page", encoding="utf-8")
@@ -919,7 +1711,8 @@ class ServerTest(unittest.TestCase):
                 return e.code, json.loads(e.read().decode("utf-8")), e.headers
         try:
             admin = call("/api/login", {"user": "beheer", "password": pw})[2]["Set-Cookie"].split(";")[0]
-            self.assertEqual(call("/api/me", cookie=admin)[1], {"user": "Beheer", "role": "admin", "real": "admin", "mode": "server"})
+            self.assertEqual(call("/api/me", cookie=admin)[1], {"user": "Beheer", "role": "admin", "real": "admin", "temp": True,
+                                                            "mode": "server"})
             self.assertEqual([a["name"] for a in call("/api/accounts", cookie=admin)[1]["accounts"]], ["Beheer"])
             # a new account: the own password is asked again, the new password is given once
             new = {"action": "create", "name": "Jantje", "role": "corrector"}
@@ -938,7 +1731,8 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(call("/api/me/role", {"role": "viewer"}, jan)[1]["role"], "viewer")
             self.assertEqual(call("/api/corrections", {"collection": "proef", "book": "0001", "scan": "000001", "line": "l1",
                                                        "text": "x", "state": "checked"}, jan)[0], 403)
-            self.assertEqual(call("/api/me/role", {"role": "viewer"}, admin)[1], {"user": "Beheer", "role": "viewer", "real": "admin", "mode": "server"})
+            self.assertEqual(call("/api/me/role", {"role": "viewer"}, admin)[1], {"user": "Beheer", "role": "viewer", "real": "admin", "temp": True,
+                                                                                  "mode": "server"})
             self.assertEqual(call("/api/accounts", cookie=admin)[0], 403)
             self.assertEqual(call("/api/accounts", {"action": "role", "name": "Jantje", "role": "admin", "password": pw}, admin)[0], 403)
             self.assertEqual(call("/api/me/role", {"role": "admin"}, admin)[1]["role"], "admin")
@@ -961,7 +1755,7 @@ class ServerTest(unittest.TestCase):
             # role and removal
             self.assertEqual(call("/api/accounts", {"action": "role", "name": "Jantje", "role": "viewer", "password": pw}, admin)[0], 200)
             self.assertEqual(call("/api/accounts", {"action": "remove", "name": "Jantje", "password": pw}, admin)[1]["accounts"],
-                             [{"name": "Beheer", "role": "admin", "asked": None}])
+                             [{"name": "Beheer", "role": "admin", "asked": None, "temp": True}])
             self.assertEqual(call("/api/login", {"user": "jantje", "password": pw3})[0], 401)
             # a session of a removed account does not come back when an account with the same name is made again
             code, r, _ = call("/api/accounts", {"action": "create", "name": "Wim", "role": "viewer", "password": pw}, admin)
@@ -1084,7 +1878,8 @@ class ServerTest(unittest.TestCase):
             self.assertIn("SameSite=Lax", head["Set-Cookie"])
             viewer = head["Set-Cookie"].split(";")[0]
             self.assertIn("search-form", call("/", cookie=viewer)[1])
-            self.assertEqual(json.loads(call("/api/me", cookie=viewer)[1]), {"user": "kijker", "role": "viewer", "real": "viewer", "mode": "server"})
+            self.assertEqual(json.loads(call("/api/me", cookie=viewer)[1]), {"user": "kijker", "role": "viewer", "real": "viewer",
+                                                                              "temp": True, "mode": "server"})
             cols = json.loads(call("/api/collections", cookie=viewer)[1])
             self.assertEqual(cols[0]["id"], "proef")
             self.assertNotIn("root", cols[0])
@@ -1101,7 +1896,7 @@ class ServerTest(unittest.TestCase):
                 server.COLL.hide_private = False
                 server.COLL.get("proef")["private"] = False
             self.assertEqual(len(json.loads(call("/api/collections", cookie=viewer)[1])), 1)
-            for path in ("/api/browse", "/api/queue", "/api/jobs", "/api/queue/books?c=proef"):
+            for path in ("/api/browse", "/api/queue", "/api/jobs", "/api/queue/books?c=proef", "/api/health"):
                 self.assertEqual(call(path, cookie=viewer)[0], 403, path)
             self.assertEqual(call("/api/lists", "POST", {"title": "x"}, cookie=viewer)[0], 403)
             self.assertEqual(call("/api/collections/proef", "DELETE", cookie=viewer)[0], 403)
@@ -1113,7 +1908,8 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(call(f"/api/lists/{json.loads(body)['id']}", "DELETE", cookie=admin)[0], 200)
             for path, method, data in (("/api/queue", "POST", {"collection": "proef", "books": ["vol1"]}),
                                        ("/api/collections", "POST", {"title": "x", "root": TMP.name}),
-                                       ("/api/books", "POST", {"collection": "proef"}), ("/api/queue/settings", "PUT", {"cpus": 1})):
+                                       ("/api/books", "POST", {"collection": "proef"}), ("/api/queue/settings", "PUT", {"cpus": 1}),
+                                       ("/api/health/pull", "POST", {}), ("/api/shutdown", "POST", {"force": True})):
                 self.assertEqual(call(path, method, data, cookie=admin)[0], 403, path)
             # checking lines: the admin and a corrector may, a viewer may not; a corrector may do nothing else
             accounts.set_user("Lezer", "corrector", pw_admin)
@@ -1139,7 +1935,7 @@ class ServerTest(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
         # the local application still needs no login
-        self.assertEqual(self.call("/api/me")[1], {"user": None, "role": "admin", "real": "admin", "mode": "local"})
+        self.assertEqual(self.call("/api/me")[1], {"user": None, "role": "admin", "real": "admin", "temp": False, "mode": "local"})
 
     # ---- lines checked by a person, and the training set made from them
     def correct(self, line, text=None, state="checked", scan="000001"):
@@ -1288,6 +2084,87 @@ class ServerTest(unittest.TestCase):
             self.assertEqual((man["checked"], man["lines"]), (0, 0))
         finally:
             self.correct("l2", state="undone")
+        self.assertEqual(self.call("/api/corrections?c=proef")[1]["books"], {})
+
+    def test_corrections_save_stays_fast_and_survives_a_torn_line(self):
+        import corrections
+        store = Path(TMP.name) / "settings" / "corrections" / "proef" / "0001.jsonl"
+        store.parent.mkdir(parents=True, exist_ok=True)
+        kept = store.read_bytes() if store.exists() else None
+        orig = "ende Aeffke Claeses dochter van Sexbierum"
+        real_read, real_distance = Path.read_text, corrections.distance
+        try:
+            # a book with 3000 checked lines on other scans
+            with open(store, "w", encoding="utf-8", newline="\n") as f:
+                for i in range(3000):
+                    f.write(json.dumps({"scan": f"{i // 30 + 10:06d}", "line": f"x{i}", "n": i % 30 + 1, "state": "checked",
+                                        "user": "local", "time": 1, "orig": orig, "coords": "1,1 9,1 9,9 1,9",
+                                        "text": f"{orig} {i}"}) + "\n")
+            self.assertEqual(server.CORR.counts("proef", "0001")["checked"], 3000)
+            # a save neither reads the whole file again nor works out the letters of every line again
+            read, worked = [], []
+            Path.read_text = lambda p, *a, **k: read.append(Path(p).name) or real_read(p, *a, **k)
+            corrections.distance = lambda a, b: worked.append(b) or real_distance(a, b)
+            try:
+                r = server.CORR.save("proef", "0001", "000001", "l2", "ende Aeffke Claeses tot Stiens", "checked", "local")
+                self.assertEqual(r["book"]["checked"], 3001)
+                r = server.CORR.save("proef", "0001", "000001", "l1", "", "unreadable", "local")
+                r = server.CORR.save("proef", "0001", "000001", "l1", "", "undone", "local")
+            finally:
+                Path.read_text, corrections.distance = real_read, real_distance
+            self.assertNotIn("0001.jsonl", read)
+            self.assertEqual(worked, ["ende Aeffke Claeses tot Stiens"])
+            self.assertEqual(r["book"]["checked"], 3001)
+            # what the cache holds is what reading the file gives
+            mem = server.CORR._load("proef", "0001")
+            server.CORR._cache.clear()
+            self.assertEqual(server.CORR._load("proef", "0001"), mem)
+            # a torn last line (the computer stopped while writing): the next save still counts
+            with open(store, "a", encoding="utf-8", newline="\n") as f:
+                f.write('{"scan": "000001", "line": "l1", "n": 1, "sta')
+            self.assertEqual(server.CORR.save("proef", "0001", "000001", "l3", "BBrongersma", "checked", "local")["book"]["checked"], 3002)
+            server.CORR._cache.clear()
+            server.CORR._sums.clear()
+            self.assertEqual(server.CORR.counts("proef", "0001")["checked"], 3002)
+            self.assertIn("l3", server.CORR._load("proef", "0001")["000001"])
+
+            # a file that does not take the whole line: an error, not "saved"; the next save works again
+            class Short:
+                def __init__(self, f):
+                    self.f = f
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    self.f.close()
+
+                def write(self, b):
+                    return self.f.write(b[:len(b) // 2])
+
+                def flush(self):
+                    self.f.flush()
+
+                def fileno(self):
+                    return self.f.fileno()
+            corrections.open = lambda p, mode="r", *a, **k: Short(open(p, mode, *a, **k)) if mode == "ab" else open(p, mode, *a, **k)
+            try:
+                code, r = self.correct("l1", "Jan Haijes tot Sexbierum")
+            finally:
+                del corrections.open
+            self.assertEqual((code, r["error"]), (400, corrections.SAVE_FAILED))
+            self.assertEqual(self.correct("l1", "Jan Haijes tot Sexbierum")[0], 201)
+            server.CORR._cache.clear()
+            server.CORR._sums.clear()
+            self.assertEqual(server.CORR.counts("proef", "0001")["checked"], 3003)
+        finally:
+            Path.read_text, corrections.distance = real_read, real_distance
+            if kept is None:
+                store.unlink(missing_ok=True)
+            else:
+                store.write_bytes(kept)
+            server.CORR._cache.clear()
+            server.CORR._sums.clear()
         self.assertEqual(self.call("/api/corrections?c=proef")[1]["books"], {})
 
     def test_corrections_index_of_names(self):

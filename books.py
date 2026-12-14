@@ -7,6 +7,10 @@ Two kinds of job:
 Jobs run one at a time in a background thread and are kept in settings/jobs.json, so that an
 interrupted job continues after a restart (files that are already there are skipped).
 Only new book folders are created; existing files are never changed or deleted.
+
+A scan whose name has a space, a bracket or another character that cannot be part of an address gets a new name
+in the copy ("scan (1).jpg" becomes "scan_1.jpg"); the old and new names are kept in .loghi-studio-names.json
+in the book folder. Loghi itself also stumbles on such names.
 """
 import json
 import os
@@ -21,7 +25,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-MIN_FREE_GB = 25            # stop before the disk is full
+MIN_FREE_GB = 25            # stop before the disk is full; the setting in the tab Queue (readqueue) counts
+NAMES_FILE = ".loghi-studio-names.json"
 USER_AGENT = "Loghi-studio (local archive research)"
 TRESOAR = "https://tresoar-images.memorix.nl/frl/thumb/{size}x{size}/"
 SIZES = (1600, 2000, 3000)
@@ -53,16 +58,33 @@ def http_get(url, timeout=120):
     return None
 
 
+def safe_names(names, name_re):
+    """{original name: name in the copy}; a name that is fine stays the same, two names never become one."""
+    out, taken = {}, {n.lower() for n in names if re.fullmatch(name_re, n)}
+    for n in sorted(names):
+        if re.fullmatch(name_re, n):
+            out[n] = n
+            continue
+        stem, _, ext = n.rpartition(".")
+        base = re.sub(r"[^\w\-]+", "_", stem).strip("_.") or "scan"
+        new, k = f"{base}.{ext.lower()}", 2
+        while new.lower() in taken:
+            new, k = f"{base}_{k}.{ext.lower()}", k + 1
+        taken.add(new.lower())
+        out[n] = new
+    return out
+
+
 class Stopped(Exception):
     pass
 
 
 class Jobs:
-    def __init__(self, srv, settings_dir, fetch=http_get, min_free_gb=MIN_FREE_GB):
+    def __init__(self, srv, settings_dir, fetch=http_get, min_free_gb=None):
         self.srv = srv
         self.file = Path(settings_dir) / "jobs.json"
         self.fetch = fetch
-        self.min_free_gb = min_free_gb
+        self._min_free = min_free_gb      # None: the setting of the queue
         self.lock = threading.RLock()
         self.jobs = []
         self.wake = threading.Event()
@@ -76,6 +98,18 @@ class Jobs:
             for j in self.jobs:
                 if j["state"] == "running":  # interrupted by a restart
                     j["state"] = "waiting"
+
+    @property
+    def min_free_gb(self):
+        """GB of disk space that must stay free: the setting in the tab Queue."""
+        if self._min_free is not None:
+            return self._min_free
+        q = getattr(self.srv, "QUEUE", None)
+        return (q.data.get("min_free_gb") if q is not None else None) or MIN_FREE_GB
+
+    @min_free_gb.setter
+    def min_free_gb(self, value):
+        self._min_free = value
 
     # ------------------------------------------------------------ bookkeeping
     def save(self):
@@ -180,17 +214,26 @@ class Jobs:
     def _run_folder(self, job, dest):
         src = Path(job["source"])
         files = sorted(e.name for e in os.scandir(src) if e.is_file() and e.name.lower().endswith(IMG_EXT))
+        names = safe_names(files, self.srv.NAME_RE)
+        renamed = {new: old for old, new in names.items() if new != old}
         self._set(job, total=len(files))
         dest.mkdir(exist_ok=True)
+        if renamed:
+            (dest / NAMES_FILE).write_text(json.dumps({"names in the copy": renamed}, ensure_ascii=False, indent=1),
+                                           encoding="utf-8")
         for i, name in enumerate(files):
             self._guard(job, dest)
-            target = dest / name
+            target = dest / names[name]
             if not target.exists() or target.stat().st_size != (src / name).stat().st_size:
-                tmp = dest / (name + ".part")
+                tmp = dest / (names[name] + ".part")
                 shutil.copyfile(src / name, tmp)
                 os.replace(tmp, target)
             self._set(job, done=i + 1, message=f"Copying: {i + 1} of {len(files)} scans.")
-        return f"Done: {len(files)} scans copied. The original folder was not changed."
+        msg = f"Done: {len(files)} scans copied."
+        if renamed:
+            msg += (f" {len(renamed)} got a name without spaces or brackets in the copy; the old names are in "
+                    f"{NAMES_FILE} in the book folder.")
+        return msg + " The original folder was not changed."
 
     def _exists(self, job, scan):
         return self.fetch(tresoar_url(job["access"], job["inv"], scan, 80, job.get("digits", 6)), 30)

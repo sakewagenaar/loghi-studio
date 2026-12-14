@@ -1,6 +1,110 @@
 # Changes
 
-Version numbers: 0.x is beta (trial version). 1.0 comes when adding, the queue and automatic starting work and have been tested.
+Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
+tested, on Windows and on Linux.
+
+## 1.0.0 (14 Dec 2026)
+The first version that is not a trial version. Since 0.8.0-beta: two rounds of review by Fable 5.2 put to work,
+Linux supported and tried with a whole book, a Mac with an M processor told plainly that reading does not work
+there, Pillow recommended with a button to install it, and tests on GitHub for Windows, Linux and macOS.
+
+- Pillow is now recommended plainly: Home says so while it is missing, the tab Check explains why (small scans
+  read enlarged gave about half more text in small writing) and has a button "Install Pillow" (pip, for the
+  Python that runs Loghi-studio; no restart needed; on Linux with a locked Python it says to use the package
+  manager). The start script gives the same tip.
+- Linux: the tests pass with Python 3.10 and 3.14, as a user without root, with and without Pillow. The
+  process on a port is found through /proc, so lsof is not needed.
+- Check round by Fable (settings/review_fable_2026-12-14_round2.md), all points put right:
+  - The tab My password could not be opened (it was missing from the list of tabs). It opens now; a test checks
+    that every tab of the page is in that list.
+  - stop_loghi_studio asks the server itself whether Loghi is reading, and only breaks off a book after a yes.
+    Before, a slow answer from Docker could make it stop a book without asking.
+  - A corrections file whose last line was torn halfway a letter with an accent no longer blocks the book.
+  - The public copy gets the .bat files with Windows line ends and the .sh files as programs, so
+    `./start_loghi_studio.sh` works there.
+  - "Undo last save" no longer withdraws the check of another corrector who saved the line after you; the page
+    says who did.
+  - Two correctors who ask for the next line at the same moment always get different lines; a viewer claims none.
+  - An own password must be text of at most 200 characters.
+  - An address that has to wait is written to logins.log once per pause, not at every attempt.
+  - Starting a new copy while an older copy runs on the port says so, instead of opening the old one.
+  - Check: "1 scan" instead of "1 scans"; the .wslconfig hint only on Windows.
+  - Frisian: 19 texts in better Frisian (among others "lêzen" as a noun, "downloadt", "stoppet", "jo" everywhere).
+- Linux: the Loghi containers now run as the user who runs Loghi-studio (`--user`), as Loghi's own scripts do.
+  Before, they ran as root, and the queue could not clear away the files they left in the book folder, so the
+  next part of the book failed. Tried with three scans in a Linux container as a user without root rights:
+  read, and every file belongs to that user.
+- Mac with an M processor (Apple silicon): the queue and the tab Check now say plainly that reading books does
+  not work there (the Loghi images are for Intel and AMD only); viewing, searching and correcting do work. An
+  Intel Mac gets a note that reading was never tried there.
+- Starting: `start_loghi_studio.bat` (and the new `start_loghi_studio.sh` for macOS and Linux) checks for Python
+  3.10 or newer, starts Loghi-studio, waits until it answers and only then opens the browser. When it does not
+  start, the window shows why (Python missing, port taken, or what the server said) instead of an empty page.
+  The messages follow the language of the computer (Dutch, Frisian or English).
+- Stopping: new `stop_loghi_studio.bat` / `.sh`. While Loghi is reading a book it asks first. A server that no
+  longer answers is ended, but only when it is really the one of this copy that holds the port.
+- Upgrading: a new version unpacked next to the old one finds the settings of the old copy at its first start
+  and offers to copy them, so collections, lists of names and checked lines come along. The README has a new
+  section "Upgrading and backup".
+- New tab Check (on the own computer): what Loghi-studio needs and whether it is there, each line with a word
+  for its state (In order, Look at this, Missing, Note): Python and Pillow, the settings folder, the
+  collections, Docker (running, processor, memory it may use), the three Loghi images, the models folder, the
+  line model, the reading models (and why other folders are not used), and free disk space. A button downloads
+  the missing Loghi images, with progress per part. When something is missing, Home says so.
+- README: a new section "Installing Loghi for reading books": what is needed and supported, the `docker pull`
+  commands, where to download the line model and reading models (with their licences), the folder layout, and
+  how much memory Docker gets. Written by Fable 5.2; every link was checked.
+- A reading model is only offered when its folder holds `model.keras`: Loghi 2.2.16 and newer cannot read a
+  model in the older format, so the book would fail.
+- Correct: saving a line no longer gets slower as a book gets more checked lines. The book is no longer read
+  again from the file after each save, and the letters read wrong are worked out once per line. Measured on a
+  book with 4,000 checked lines: 2.7 s per save before, 0.01 s now.
+- Correct: when the computer stopped while a line was being written, the next saved line was lost while the
+  page said "saved". A save now starts on a line of its own, and reads the file back: when the line is not in
+  it, the page says that it was not saved.
+- Server mode: logins at the same time could pass the limits on wrong passwords, and many of them could use up
+  the memory of the server (each test of a password takes 16 MB for a moment; 40 at once took 628 MB). A wrong
+  attempt is now counted before the password is tested, and at most two passwords are tested at the same time
+  (40 at once: 18 MB). When the server is too busy to test, the login page says so (503) and the attempt does
+  not count. The same holds for the own password that an admin types to change accounts.
+- Queue: reading a book again can now be chosen on the page, under "What to read": all scans again, enlarged
+  when the scans are small, at the size of the scan, or enlarged twice (before: API only). Without Pillow the
+  page says to install it, instead of "Something went wrong on the server".
+- Queue: the settings can be saved while the folder with the models is still empty.
+- Queue: when Docker is not installed, not running, or (Linux) the user may not use it, the queue page says so
+  at the top, with what to do on this kind of computer (Docker Desktop on Windows and macOS, the docker service
+  on Linux). The tab Check does the same.
+- Queue: when there is no reading model, the queue page points to the tab Check, which says why each folder
+  was skipped (no config.json, no charlist.txt, no model.keras, or a name that is not allowed).
+- Queue: Loghi now works on copies of the scans instead of hard links to them, so a Loghi step can never change
+  a scan.
+- The disk space that must stay free when books are added is a setting (tab Queue, Settings; 25 GB as before).
+- Adding a book from a folder: a scan whose name has a space, a bracket or another character that cannot be part
+  of an address gets a name without them in the copy ("scan (1).jpg" becomes "scan_1.jpg"); the old names are
+  kept in `.loghi-studio-names.json` in the book folder. Before, such scans were listed but could not be shown.
+  Scans with such names that were put in a book by hand are no longer offered, and the tab Check names the books.
+- A collection whose folder holds scans but no book folders now says so, with what to do, in View and in the
+  tab Check (before: only "no books").
+- Correct, two correctors in one book: "next line" gives a line to one of them and to nobody else for ten
+  minutes. When somebody else saved a line after the page showed it, the save is refused with who saved what
+  and when; pressing the button again puts the own text in its place. Before, the later save won silently.
+- Server mode: everybody can choose an own password in the new tab My password (at least 12 characters; the
+  other sessions end). Until then the page says the account still has the password that was given, and the
+  tab Accounts shows it to the admin.
+- Server mode: `settings/logins.log` keeps every login (right or wrong, with the address), logout, request
+  for a new password, change of an own password and change of an account. The `Server` header no longer
+  shows the versions of Loghi-studio and Python.
+- `cache/server.err` is no longer emptied at every start: each start adds a line with the time and what the
+  server says; at 1 MB it moves to `server.err.old`. The window of the start script shows only what this
+  start said. (On Windows the automatic start at login now goes through the same `launch.py`.)
+- The search index is kept as JSON instead of a pickle: a pickle can run code when it is read, so a changed
+  cache file could have run code in Loghi-studio. The old `.pkl` files are removed once the new cache is
+  written; the first search after the update builds the index again.
+- Messages of the server (errors when adding a book, the queue, the name lists, the accounts) are now shown in
+  Dutch and Frisian too; about 120 were English only. Translated with Fable 5.2.
+- SERVER-MODE.md: the environment variables (`LOGHI_SHOW_PRIVATE`, `LOGHI_INSECURE`, `LOGHI_BASE`), what the
+  reverse proxy should do (HSTS, a limit on requests), that sessions end at a restart, and how lines checked
+  on the server get to the own computer.
 
 ## 0.8.0-beta (13 Dec 2026)
 - Reading queue: `"enlarge": 1` reads a book again at the size of its scans, and `"enlarge": "auto"` chooses:

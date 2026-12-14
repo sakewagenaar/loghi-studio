@@ -11,7 +11,8 @@ Pausing freezes the running container (docker pause); resuming continues exactly
 Containers started here are named loghi-studio-<code of this copy>-*; other containers are never touched. While another
 Loghi run is active on this computer, the queue waits.
 
-State is kept in settings/queue.json. Scans are never changed. An existing page/<scan>.xml is only
+State is kept in settings/queue.json. Scans are never changed: Loghi works on copies of them in the work folder
+(not hard links, which would let a step that writes to an image change the scan itself). An existing page/<scan>.xml is only
 replaced when that scan is read again (after a failure, or on request); the file it replaces is kept as
 <scan>.xml.bak (one step back: reading again once more replaces that copy).
 
@@ -29,11 +30,14 @@ line finder took four times as long (trial of 30 Nov 2026). So "enlarge": 1 read
 its scans, and "enlarge": "auto" chooses 1 or 2 from the size of the scans (suggest_enlarge).
 """
 import hashlib
+import importlib.util
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -78,6 +82,8 @@ OPEN_STATES = ("waiting", "running")
 LAPTOP_PROGRESS = "laptop_chain_voortgang.txt"     # output of tools_laptop_chain.py, in the cache folder
 NIGHT_HOURS = (23, 7)       # the night thread count applies from 23:00 to 07:00
 LARGE_SCAN = 4000           # longest side in pixels from which a scan is read at its own size ("auto")
+MIN_FREE_GB = 25            # disk space that must stay free when books are added (a setting in the tab Queue)
+DOCKER_KEEP = 30            # seconds the answer of Docker is kept for the queue page
 STEPS = {1: "finding the lines on the page", 2: "extracting the baselines", 3: "cutting out the lines",
          4: "reading the lines", 5: "merging text and reading order", 6: "writing the text files"}
 
@@ -255,6 +261,22 @@ def laptop_books(cache_dir, max_age=3600):
 
 # ---------------------------------------------------------------- Docker
 
+APPLE_SILICON = ("Reading books does not work on a Mac with an M processor (Apple silicon): the Loghi images are made "
+                 "for Intel and AMD processors. Viewing, searching and correcting work.")
+
+
+def apple_silicon():
+    """True on a Mac with an M processor, where the Loghi images (linux/amd64 only) cannot run as they should."""
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
+def docker_user():
+    """On Linux and macOS the Loghi containers run as the user who runs Loghi-studio (as Loghi's own scripts do),
+    so the files they write in the work folder belong to that user and can be cleared away; root would own them
+    otherwise. Windows has no such user number and does not need it."""
+    return ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+
+
 class DockerEngine:
     """Thin layer over the docker command line; replaced by a fake in the tests."""
 
@@ -271,9 +293,63 @@ class DockerEngine:
             return 1, ""
 
     def available(self):
-        """None when Docker answers, otherwise a sentence for the user."""
-        rc, _ = self._call("version", "--format", "{{.Server.Version}}", timeout=30)
-        return None if rc == 0 else "Docker is not running. Start Docker Desktop; the queue continues by itself."
+        """None when Docker answers, otherwise a sentence for the user: not installed, no permission, or not running
+        (Docker Desktop on Windows and macOS, the docker service on Linux). On a Mac with an M processor reading
+        does not work at all, and the queue says so."""
+        if apple_silicon():
+            return APPLE_SILICON
+        if not (shutil.which("docker") or Path(self.exe).exists()):
+            return "Docker is not installed on this computer. The tab Check says how to install it."
+        try:
+            r = subprocess.run([self.exe, "version", "--format", "{{.Server.Version}}"], capture_output=True, text=True,
+                               timeout=30, stdin=subprocess.DEVNULL, creationflags=self.flags)
+        except (OSError, subprocess.TimeoutExpired):
+            r = None
+        if r is not None and r.returncode == 0:
+            return None
+        if r is not None and "permission denied" in (r.stderr or "").lower():
+            return ("This user may not use Docker. Add the user to the group docker "
+                    "(sudo usermod -aG docker $USER), log in again and restart Loghi-studio.")
+        if sys.platform.startswith("linux"):
+            return "Docker is not running. Start it with: sudo systemctl start docker. The queue continues by itself."
+        return "Docker is not running. Start Docker Desktop; the queue continues by itself."
+
+    def info(self):
+        """What the check of the installation needs to know of Docker: is it there, does it answer, and with how
+        many processors and how much memory it may work."""
+        found = bool(shutil.which("docker")) or Path(self.exe).exists()
+        rc, out = self._call("info", "--format", "{{.ServerVersion}}|{{.Architecture}}|{{.NCPU}}|{{.MemTotal}}|{{.OSType}}",
+                             timeout=30) if found else (1, "")
+        parts = out.strip().split("|")
+        if rc or len(parts) != 5 or not parts[0]:
+            return {"found": found, "running": False, "said": self.available() if found else None}
+        version, arch, cpus, mem, ostype = parts
+        return {"found": True, "running": True, "version": version, "arch": arch, "os": ostype,
+                "cpus": int(cpus) if cpus.isdigit() else None, "mem": int(mem) if mem.isdigit() else None}
+
+    def image_size(self, image):
+        """Bytes of an image on this computer; None when it is not there (or Docker does not answer)."""
+        rc, out = self._call("image", "inspect", "--format", "{{.Size}}", image)
+        return int(out.strip()) if rc == 0 and out.strip().isdigit() else None
+
+    def pull(self, image, log, seen=None):
+        """Download an image; every line Docker writes goes to the log and to `seen`. Gives the exit code."""
+        with open(log, "ab") as f:
+            f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} docker pull {image}\n".encode())
+            f.flush()
+            try:
+                p = subprocess.Popen([self.exe, "pull", image], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     stdin=subprocess.DEVNULL, creationflags=self.flags)
+            except OSError as e:
+                f.write(f"could not start docker: {e}\n".encode())
+                return 1
+            with p:
+                for raw in p.stdout:
+                    f.write(raw)
+                    f.flush()
+                    if seen:
+                        seen(raw.decode("utf-8", "replace").strip())
+                return p.wait()
 
     def others(self):
         """True while a Loghi container that was not started by Loghi-studio is running."""
@@ -287,7 +363,7 @@ class DockerEngine:
         return False
 
     def run(self, name, image, opts, cmd, work, cpus, log):
-        argv = [self.exe, "run", "--rm", "--name", name, f"--cpus={cpus}", *opts,
+        argv = [self.exe, "run", "--rm", "--name", name, f"--cpus={cpus}", *docker_user(), *opts,
                 "-v", f"{Path(work).as_posix()}:/work", image, *cmd]
         with open(log, "ab") as f:
             f.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} {name} ({cpus} threads)\n".encode())
@@ -372,9 +448,11 @@ class Queue:
         self.poll = 30              # seconds between checks while waiting for Docker or another run
         self.settle = 60            # another run must be absent this long (it has short gaps between its steps)
         self._clear = False         # True once no other Loghi run was seen for `settle` seconds
+        self._docker = (0.0, None)  # (when, what Docker said) for the queue page; asked at most every DOCKER_KEEP s
         default_models = srv.PROJECTS / "loghi" / "models"
         self.data = {"paused": False, "cpus": max(1, (os.cpu_count() or 4) * 5 // 8), "cpus_night": 0,
                      "chunk": 20, "models_dir": str(default_models) if default_models.is_dir() else "",
+                     "min_free_gb": MIN_FREE_GB,
                      "rate": None, "items": []}
         if self.file.exists():
             try:
@@ -394,15 +472,30 @@ class Queue:
             os.replace(tmp, self.file)
 
     def models(self):
-        """Reading models in the models folder: sub-folders with config.json and a model file."""
+        """Reading models in the models folder: sub-folders with config.json, charlist.txt and model.keras (Loghi
+        2.2.16 and newer only read model.keras; a model in the older format must be converted first)."""
         d = Path(self.data.get("models_dir") or "")
         out = []
         if d.is_dir():
             for e in sorted(os.scandir(d), key=lambda e: e.name):
                 if e.is_dir() and re.fullmatch(self.srv.NAME_RE, e.name) and (Path(e.path) / "config.json").exists() \
-                        and (Path(e.path) / "charlist.txt").exists():
+                        and (Path(e.path) / "charlist.txt").exists() and (Path(e.path) / "model.keras").exists():
                     out.append(e.name)
         return out
+
+    def default_model(self, models):
+        """The reading model used when none is chosen: the last one chosen, else a REPUBLIC model, else the first."""
+        last = self.data.get("last_model")
+        return last if last in models else next((m for m in models if m.startswith("republic-recommended")),
+                                                models[0] if models else None)
+
+    def docker_problem(self):
+        """What Docker said the last time, asked again when that is more than DOCKER_KEEP seconds ago."""
+        at, said = self._docker
+        if time.time() - at > DOCKER_KEEP:
+            said = self.engine.available()
+            self._docker = (time.time(), said)
+        return said
 
     def line_model_ok(self):
         d = Path(self.data.get("models_dir") or "") / LINE_MODEL
@@ -509,20 +602,23 @@ class Queue:
                     d["eta"] = t
                 items.append(d)
             models = self.models()
-            problem = None
+            problems = []
             if not self.data.get("models_dir") or not Path(self.data["models_dir"]).is_dir():
-                problem = "The folder with the Loghi models is not set or does not exist. Set it under Settings below."
+                problems.append("The folder with the Loghi models is not set or does not exist. Set it under Settings below.")
             elif not self.line_model_ok():
-                problem = f"The line model ({LINE_MODEL}) is missing in the models folder."
+                problems.append(f"The line model ({LINE_MODEL}) is missing in the models folder. The tab Check says where to get it.")
             elif not models:
-                problem = "There is no reading model in the models folder."
-            last = self.data.get("last_model")
-            default = last if last in models else next((m for m in models if m.startswith("republic-recommended")),
-                                                       models[0] if models else None)
+                problems.append("There is no reading model in the models folder. The tab Check says why each folder there was skipped.")
+            default = self.default_model(models)
+        docker = self.docker_problem()      # outside the lock: Docker may take a while to answer
+        if docker:
+            problems.append(docker)
+        with self.lock:
+            problem = " ".join(problems) or None
             return {"paused": self.data["paused"], "items": items, "models": models, "problem": problem,
                     "default_model": default,
                     "rate": rate, "cpus_now": self.cpus_now(), "cpu_count": os.cpu_count() or 1,
-                    "settings": {k: self.data[k] for k in ("cpus", "cpus_night", "chunk", "models_dir")}}
+                    "settings": {k: self.data[k] for k in ("cpus", "cpus_night", "chunk", "models_dir", "min_free_gb")}}
 
     def books(self, cid):
         """Per book of a collection: what is still to be read (for the form 'add to the queue')."""
@@ -556,7 +652,7 @@ class Queue:
     def add(self, cid, book, model=None, retry_skipped=False, enlarge=0):
         book_dir = self.srv.vol_path(cid, book)
         models = self.models()
-        model = model or self.public()["default_model"]
+        model = model or self.default_model(models)
         if model not in models:
             raise ValueError("This reading model is not in the models folder.")
         if self.is_open(cid, book):
@@ -565,10 +661,12 @@ class Queue:
             marker = read_marker(book_dir)
             if marker.pop("failed", None):
                 write_marker(book_dir, marker)
+        if enlarge not in (0, 1, 2, 3, "auto"):
+            raise ValueError("enlarge must be 0, 1, 2, 3 or auto.")
+        if enlarge not in (0, 1) and importlib.util.find_spec("PIL") is None:
+            raise ValueError("Reading a book again enlarged needs Pillow. Install it with: pip install pillow")
         if enlarge == "auto":
             enlarge = suggest_enlarge(book_dir)
-        if enlarge not in (0, 1, 2, 3):
-            raise ValueError("enlarge must be 0, 1, 2, 3 or auto.")
         st = scan_state(book_dir, enlarge=enlarge, model=model)
         if not st["todo"]:
             raise ValueError(f"Book {book} has no unread scans.")
@@ -593,7 +691,7 @@ class Queue:
             items = self.data["items"]
             if "model" in data:
                 if it["state"] != "waiting":
-                    raise ValueError("The model can only be changed while the book is waiting.")
+                    raise ValueError("Only a waiting book can get another reading model.")
                 if data["model"] not in self.models():
                     raise ValueError("This reading model is not in the models folder.")
                 it["model"] = data["model"]
@@ -640,7 +738,7 @@ class Queue:
     def set_settings(self, data):
         with self.lock:
             ncpu = os.cpu_count() or 1
-            for key, lo, hi in (("cpus", 1, ncpu), ("cpus_night", 0, ncpu), ("chunk", 1, 200)):
+            for key, lo, hi in (("cpus", 1, ncpu), ("cpus_night", 0, ncpu), ("chunk", 1, 200), ("min_free_gb", 1, 10000)):
                 if key in data:
                     try:
                         val = int(data[key])
@@ -649,11 +747,11 @@ class Queue:
                     if not lo <= val <= hi:
                         raise ValueError(f"{key} must be between {lo} and {hi}.")
                     self.data[key] = val
-            if "models_dir" in data:
+            if "models_dir" in data:         # empty: not set yet (the other settings can be saved all the same)
                 d = str(data["models_dir"] or "").strip()
-                if not d or not Path(d).is_dir():
+                if d and not Path(d).is_dir():
                     raise ValueError(f"This folder does not exist: {d}")
-                self.data["models_dir"] = str(Path(d))
+                self.data["models_dir"] = str(Path(d)) if d else ""
             name = self.container
             if "paused" in data:
                 self.data["paused"] = bool(data["paused"])
@@ -689,6 +787,7 @@ class Queue:
             self._gate(it)
             busy = "Waiting: another Loghi run (not started by Loghi-studio) is active on this computer."
             problem = self.engine.available()
+            self._docker = (time.time(), problem)
             if not problem and self.engine.others():
                 problem, self._clear = busy, False
             elif not problem and not self._clear:
@@ -718,10 +817,7 @@ class Queue:
             src, dst = book / files[stem], work / files[stem]
             if factor > 1:
                 enlarge_scan(src, dst, factor)
-                continue
-            try:
-                os.link(src, dst)
-            except OSError:
+            else:
                 shutil.copyfile(src, dst)
         failed_step = None
         for num, suffix, image, opts, cmd in pipeline(it["model"], self.cpus_now(), self.data["models_dir"]):

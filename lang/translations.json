@@ -495,10 +495,6 @@
   "nl": "Naam van het boek (letters, cijfers, streepje; geen spaties)",
   "fy": "Namme fan it boek (letters, sifers, streekje; gjin spaasjes)"
  },
- "The scans are copied. The original folder stays as it is.": {
-  "nl": "De scans worden gekopieerd. De oorspronkelijke map blijft zoals hij is.",
-  "fy": "De scans wurde kopiearre. De oarspronklike map bliuwt sa't er is."
- },
  "Add book from folder": {
   "nl": "Boek toevoegen uit map",
   "fy": "Boek tafoegje út map"
@@ -534,10 +530,6 @@
  "Name of the book (leave empty: the inventory number)": {
   "nl": "Naam van het boek (leeg laten: het inventarisnummer)",
   "fy": "Namme fan it boek (leech litte: it ynventarisnûmer)"
- },
- "Loghi-studio first counts how many scans are online and then fetches them. Downloading stops by itself when less than 25 GB of disk space is free.": {
-  "nl": "Loghi-studio telt eerst hoeveel scans er online staan en haalt ze dan op. Het downloaden stopt vanzelf als er minder dan 25 GB schijfruimte vrij is.",
-  "fy": "Loghi-studio telt earst hoefolle scans der online steane en hellet se dan op. It downloaden stopet fansels as der minder as 25 GB skiifromte frij is."
  },
  "Download book from Tresoar": {
   "nl": "Boek downloaden van Tresoar",
@@ -615,10 +607,6 @@
   "nl": "Scans per portie (standaard 20)",
   "fy": "Scans per porsje (standert 20)"
  },
- "Folder with the Loghi models": {
-  "nl": "Map met de Loghi-modellen",
-  "fy": "Map mei de Loghi-modellen"
- },
  "More threads is faster, but leaves less of the computer for other work. A change of the number of threads takes effect at once.": {
   "nl": "Meer draden is sneller, maar laat minder van de computer over voor ander werk. Een wijziging van het aantal draden werkt meteen.",
   "fy": "Mear triedden is flugger, mar lit minder fan de kompjûter oer foar oar wurk. In wiziging fan it tal triedden wurket daliks."
@@ -694,10 +682,6 @@
  "to do": {
   "nl": "te doen",
   "fy": "te dwaan"
- },
- "Loghi-studio version {0}. This is a trial version (beta).": {
-  "nl": "Loghi-studio versie {0}. Dit is een proefversie (bèta).",
-  "fy": "Loghi-studio ferzje {0}. Dit is in proefferzje (bèta)."
  },
  "{0} of {1} read": {
   "nl": "{0} van {1} gelezen",
@@ -1321,7 +1305,7 @@
  },
  "Stopped at your request.": {
   "nl": "Gestopt op jouw verzoek.",
-  "fy": "Stoppe op dyn fersyk."
+  "fy": "Stoppe op jo fersyk."
  },
  "The scans that were read are kept.": {
   "nl": "De gelezen scans blijven bewaard.",
@@ -1377,7 +1361,7 @@
  },
  "Book {0} is next, but reading is on hold.": {
   "nl": "Boek {0} is aan de beurt, maar het lezen staat in de wacht.",
-  "fy": "Boek {0} is oan bar, mar it lêzen stiet yn de wacht."
+  "fy": "Boek {0} is oan bar, mar it lêzen wachtet noch."
  },
  "{0} of {1} scans read.": {
   "nl": "{0} van {1} scans gelezen.",
@@ -2786,5 +2770,1017 @@
  "Looking for lines with a proposal…": {
   "nl": "Zoeken naar regels met een voorstel…",
   "fy": "Sykje nei rigels mei in foarstel…"
+ },
+ "The line was not saved: the file with checked lines did not take it. Try again; if it keeps failing, check the disk.": {
+  "nl": "De regel is niet opgeslagen: het bestand met nagekeken regels heeft hem niet aangenomen. Probeer het opnieuw; lukt het steeds niet, kijk dan of de schijf in orde is.",
+  "fy": "De rigel is net bewarre: it bestân mei neisjoene rigels hat him net oannommen. Besykje it opnij; slagget it hieltyd net, sjoch dan oft de skiif yn oarder is."
+ },
+ "The server is busy; try again in a moment.": {
+  "nl": "De server heeft het nu erg druk; probeer het zo opnieuw.",
+  "fy": "De server hat it no tige drok; besykje it aanstons opnij."
+ },
+ "Check": {
+  "nl": "Controle",
+  "fy": "Kontrôle"
+ },
+ "Open the check": {
+  "nl": "Open de controle",
+  "fy": "Iepenje de kontrôle"
+ },
+ "Check of the installation": {
+  "nl": "Controle van de installatie",
+  "fy": "Kontrôle fan de ynstallaasje"
+ },
+ "The check is about the own computer, where Loghi reads the books. It is not available on this server.": {
+  "nl": "De controle gaat over de eigen computer, waar Loghi de boeken leest. Op deze server is ze er niet.",
+  "fy": "De kontrôle giet oer de eigen kompjûter, dêr't Loghi de boeken lêst. Op dizze server is dy net beskikber."
+ },
+ "What Loghi-studio needs on this computer, and whether it is there. Looking, searching, the name finder and correcting work without Docker and Loghi; only reading books needs them.": {
+  "nl": "Wat Loghi-studio op deze computer nodig heeft, en of het er is. Bekijken, zoeken, de namenzoeker en verbeteren werken zonder Docker en Loghi; alleen boeken lezen heeft ze nodig.",
+  "fy": "Wat Loghi-studio op dizze kompjûter nedich hat, en oft it der is. Besjen, sykjen, de nammesiker en ferbetterjen wurkje sûnder Docker en Loghi; allinnich boeken lêzen hat se nedich."
+ },
+ "How to install Docker, the Loghi images and the models:": {
+  "nl": "Zo installeer je Docker, de Loghi-images en de modellen:",
+  "fy": "Sa ynstallearje jo Docker, de Loghi-images en de modellen:"
+ },
+ "Installing Loghi for reading books": {
+  "nl": "Loghi installeren om boeken te lezen",
+  "fy": "Loghi ynstallearje om boeken te lêzen"
+ },
+ "(in the README).": {
+  "nl": "(in de README, in het Engels).",
+  "fy": "(yn de README, yn it Ingelsk)."
+ },
+ "Check again": {
+  "nl": "Opnieuw controleren",
+  "fy": "Op 'e nij kontrolearje"
+ },
+ "Download the Loghi images": {
+  "nl": "De Loghi-images downloaden",
+  "fy": "De Loghi-images downloade"
+ },
+ "The queue needs three Docker images of Loghi, together about 15 GB. The first book in the queue downloads them by itself; here you can download them beforehand and see how far it is.": {
+  "nl": "De wachtrij heeft drie Docker-images van Loghi nodig, samen ongeveer 15 GB. Het eerste boek in de wachtrij downloadt ze vanzelf; hier kun je ze vooraf downloaden en zien hoe ver het is.",
+  "fy": "De wachtrige hat trije Docker-images fan Loghi nedich, tegearre sawat 15 GB. It earste boek yn de wachtrige downloadt se fansels; hjir kinne jo se foarôf downloade en sjen hoe fier it is."
+ },
+ "Download the missing images": {
+  "nl": "Download de ontbrekende images",
+  "fy": "Download de ûntbrekkende images"
+ },
+ "Not everything that Loghi-studio needs is in place yet. Missing: {0}.": {
+  "nl": "Nog niet alles wat Loghi-studio nodig heeft is er. Ontbreekt: {0}.",
+  "fy": "Noch net alles wat Loghi-studio nedich hat is der. Untbrekt: {0}."
+ },
+ "In order": {
+  "nl": "In orde",
+  "fy": "Yn oarder"
+ },
+ "Look at this": {
+  "nl": "Let op",
+  "fy": "Tink derom"
+ },
+ "Missing": {
+  "nl": "Ontbreekt",
+  "fy": "Untbrekt"
+ },
+ "Note": {
+  "nl": "Ter informatie",
+  "fy": "Ta ynformaasje"
+ },
+ "name with characters that are not allowed": {
+  "nl": "naam met tekens die niet mogen",
+  "fy": "namme mei tekens dy't net meie"
+ },
+ "no config.json": {
+  "nl": "geen config.json",
+  "fy": "gjin config.json"
+ },
+ "no charlist.txt": {
+  "nl": "geen charlist.txt",
+  "fy": "gjin charlist.txt"
+ },
+ "{0} GB memory.": {
+  "nl": "{0} GB geheugen.",
+  "fy": "{0} GB ûnthâld."
+ },
+ "Computer": {
+  "nl": "Computer",
+  "fy": "Kompjûter"
+ },
+ "{0}. Loghi-studio needs Python 3.10 or newer.": {
+  "nl": "{0}. Loghi-studio heeft Python 3.10 of nieuwer nodig.",
+  "fy": "{0}. Loghi-studio hat Python 3.10 of nijer nedich."
+ },
+ "Settings folder": {
+  "nl": "Map met instellingen",
+  "fy": "Map mei ynstellings"
+ },
+ "{0} cannot be written to. Loghi-studio keeps the collections, the lists of names and the checked lines there.": {
+  "nl": "In {0} kan niet geschreven worden. Loghi-studio bewaart daar de collecties, de namenlijsten en de nagekeken regels.",
+  "fy": "Yn {0} kin net skreaun wurde. Loghi-studio bewarret dêr de kolleksjes, de nammelisten en de neisjoene rigels."
+ },
+ "{0}. This folder is inside the program folder. When you put a new version of Loghi-studio in place, keep this folder: it holds the collections, the lists of names and the checked lines.": {
+  "nl": "{0}. Deze map staat in de programmamap. Als je een nieuwe versie van Loghi-studio neerzet, bewaar deze map dan: er staan de collecties, de namenlijsten en de nagekeken regels in.",
+  "fy": "{0}. Dizze map stiet yn de programmamap. As jo in nije ferzje fan Loghi-studio delsette, bewarje dizze map dan: der steane de kolleksjes, de nammelisten en de neisjoene rigels yn."
+ },
+ "There are no collections yet. Add a folder with books in the tab Collections.": {
+  "nl": "Er zijn nog geen collecties. Voeg een map met boeken toe in het tabblad Collecties.",
+  "fy": "Der binne noch gjin kolleksjes. Foegje in map mei boeken ta yn it ljepblêd Kolleksjes."
+ },
+ "{0} of the {1} collections point to a folder that is not there: {2}.": {
+  "nl": "{0} van de {1} collecties wijzen naar een map die er niet is: {2}.",
+  "fy": "{0} fan de {1} kolleksjes wize nei in map dy't der net is: {2}."
+ },
+ "collection": {
+  "nl": "collectie",
+  "fy": "kolleksje"
+ },
+ "collections": {
+  "nl": "collecties",
+  "fy": "kolleksjes"
+ },
+ "Docker Desktop is not installed. It is only needed to read books. Get it from docker.com.": {
+  "nl": "Docker Desktop is niet geïnstalleerd. Het is alleen nodig om boeken te lezen. Je haalt het van docker.com.",
+  "fy": "Docker Desktop is net ynstallearre. It is allinnich nedich om boeken te lêzen. Jo helje it fan docker.com."
+ },
+ "Docker Desktop is installed but not running. Start it to read books; the queue waits for it.": {
+  "nl": "Docker Desktop is geïnstalleerd, maar draait niet. Start het om boeken te lezen; de wachtrij wacht erop.",
+  "fy": "Docker Desktop is ynstallearre, mar draait net. Start it om boeken te lêzen; de wachtrige wachtet derop."
+ },
+ "Version {0}, {1} processors, {2} GB memory.": {
+  "nl": "Versie {0}, {1} processors, {2} GB geheugen.",
+  "fy": "Ferzje {0}, {1} prosessors, {2} GB ûnthâld."
+ },
+ "This computer has a {0} processor; the Loghi images are made for Intel and AMD processors and run very slowly there, or not at all.": {
+  "nl": "Deze computer heeft een {0}-processor; de Loghi-images zijn gemaakt voor processors van Intel en AMD en werken hier heel langzaam of helemaal niet.",
+  "fy": "Dizze kompjûter hat in {0}-prosessor; de Loghi-images binne makke foar prosessors fan Intel en AMD en wurkje hjir hiel stadich of hielendal net."
+ },
+ "Memory for Docker": {
+  "nl": "Geheugen voor Docker",
+  "fy": "Unthâld foar Docker"
+ },
+ "Unknown while Docker is not running.": {
+  "nl": "Onbekend zolang Docker niet draait.",
+  "fy": "Net bekend salang't Docker net draait."
+ },
+ "{0} GB": {
+  "nl": "{0} GB",
+  "fy": "{0} GB"
+ },
+ "Not on this computer. The first book in the queue downloads it by itself, or download it now with the button below the list.": {
+  "nl": "Niet op deze computer. Het eerste boek in de wachtrij downloadt het vanzelf, of download het nu met de knop onder de lijst.",
+  "fy": "Net op dizze kompjûter. It earste boek yn de wachtrige downloadt it fansels, of download it no mei de knop ûnder de list."
+ },
+ "Models folder": {
+  "nl": "Modellenmap",
+  "fy": "Modellemap"
+ },
+ "Not set. Set the folder with the Loghi models in the tab Queue, under Settings.": {
+  "nl": "Niet ingesteld. Stel de map met de Loghi-modellen in bij het tabblad Wachtrij, onder Instellingen.",
+  "fy": "Net ynsteld. Stel de map mei de Loghi-modellen yn by it ljepblêd Wachtrige, ûnder Ynstellings."
+ },
+ "{0} does not exist. Set the right folder in the tab Queue, under Settings.": {
+  "nl": "{0} bestaat niet. Stel de goede map in bij het tabblad Wachtrij, onder Instellingen.",
+  "fy": "{0} bestiet net. Stel de goede map yn by it ljepblêd Wachtrige, ûnder Ynstellings."
+ },
+ "Line model": {
+  "nl": "Regelmodel",
+  "fy": "Rigelmodel"
+ },
+ "The folder {0} in the models folder needs {1}.": {
+  "nl": "De map {0} in de modellenmap heeft {1} nodig.",
+  "fy": "De map {0} yn de modellemap hat {1} nedich."
+ },
+ "Reading models": {
+  "nl": "Leesmodellen",
+  "fy": "Lêsmodellen"
+ },
+ "Used when none is chosen: {0}.": {
+  "nl": "Gebruikt als er geen gekozen is: {0}.",
+  "fy": "Brûkt as der gjin keazen is: {0}."
+ },
+ "Other folders": {
+  "nl": "Andere mappen",
+  "fy": "Oare mappen"
+ },
+ "Not used as a reading model: {0}.": {
+  "nl": "Niet gebruikt als leesmodel: {0}.",
+  "fy": "Net brûkt as lêsmodel: {0}."
+ },
+ "settings": {
+  "nl": "instellingen",
+  "fy": "ynstellings"
+ },
+ "cache": {
+  "nl": "cache",
+  "fy": "cache"
+ },
+ "Docker images": {
+  "nl": "Docker-images",
+  "fy": "Docker-images"
+ },
+ "Free space for: {0}": {
+  "nl": "Vrije ruimte voor: {0}",
+  "fy": "Frije romte foar: {0}"
+ },
+ "{0} GB free of {1} GB. Reading books and downloading scans need room; keep at least {2} GB free.": {
+  "nl": "{0} GB vrij van {1} GB. Boeken lezen en scans downloaden hebben ruimte nodig; houd minstens {2} GB vrij.",
+  "fy": "{0} GB frij fan {1} GB. Boeken lêzen en scans downloaden hawwe romte nedich; hâld op syn minst {2} GB frij."
+ },
+ "{0} GB free of {1} GB.": {
+  "nl": "{0} GB vrij van {1} GB.",
+  "fy": "{0} GB frij fan {1} GB."
+ },
+ "{0} in order, {1} to look at, {2} missing.": {
+  "nl": "{0} in orde, {1} om op te letten, {2} ontbreken.",
+  "fy": "Yn oarder: {0}; neisjen: {1}; ûntbrekt: {2}."
+ },
+ "Nothing is missing; {0} to look at.": {
+  "nl": "Er ontbreekt niets; {0} om op te letten.",
+  "fy": "Der ûntbrekt neat; {0} om nei te sjen."
+ },
+ "Everything is in place.": {
+  "nl": "Alles is in orde.",
+  "fy": "Alles is yn oarder."
+ },
+ "Downloading {0}: {1} of {2} parts done.": {
+  "nl": "{0} downloaden: {1} van {2} delen klaar.",
+  "fy": "{0} downloade: {1} fan {2} dielen klear."
+ },
+ "Downloading starts…": {
+  "nl": "Het downloaden begint…",
+  "fy": "It downloaden begjint…"
+ },
+ "The images were downloaded.": {
+  "nl": "De images zijn gedownload.",
+  "fy": "De images binne download."
+ },
+ "Downloading {0} did not work. What Docker said is in the file images.log in the folder cache/logs.": {
+  "nl": "Het downloaden van {0} is niet gelukt. Wat Docker meldde staat in het bestand images.log in de map cache/logs.",
+  "fy": "It downloaden fan {0} is net slagge. Wat Docker meldde stiet yn it bestân images.log yn de map cache/logs."
+ },
+ "Downloading the Loghi images has started. It can take a while.": {
+  "nl": "Het downloaden van de Loghi-images is begonnen. Het kan even duren.",
+  "fy": "It downloaden fan de Loghi-images is begûn. It kin efkes duorje."
+ },
+ "Downloading the images is not possible here.": {
+  "nl": "De images downloaden kan hier niet.",
+  "fy": "De images downloaden kin hjir net."
+ },
+ "The Loghi images are on this computer already.": {
+  "nl": "De Loghi-images staan al op deze computer.",
+  "fy": "De Loghi-images steane al op dizze kompjûter."
+ },
+ "There is not enough free space on the disk for the Loghi images (about 15 GB).": {
+  "nl": "Er is niet genoeg vrije ruimte op de schijf voor de Loghi-images (ongeveer 15 GB).",
+  "fy": "Der is net genôch frije romte op de skiif foar de Loghi-images (sawat 15 GB)."
+ },
+ "no model.keras: an older format, convert it first": {
+  "nl": "geen model.keras: een ouder formaat, zet het eerst om",
+  "fy": "gjin model.keras: in âlder formaat, set it earst om"
+ },
+ "There is no reading model: a folder in the models folder with config.json, charlist.txt and model.keras.": {
+  "nl": "Er is geen leesmodel: een map in de modellenmap met config.json, charlist.txt en model.keras.",
+  "fy": "Der is gjin lêsmodel: in map yn de modellemap mei config.json, charlist.txt en model.keras."
+ },
+ "The scans are copied. The original folder stays as it is. A scan whose name has a space or a bracket gets a name without them in the copy.": {
+  "nl": "De scans worden gekopieerd. De oorspronkelijke map blijft zoals hij is. Een scan met een spatie of haakje in de naam krijgt in de kopie een naam zonder.",
+  "fy": "De scans wurde kopiearre. De oarspronklike map bliuwt sa't er is. In scan mei in spaasje of heakje yn 'e namme kriget yn 'e kopy in namme sûnder."
+ },
+ "Loghi-studio first counts how many scans are online and then fetches them. Downloading stops by itself when the disk gets too full: the space that must stay free is under Settings in the tab Queue.": {
+  "nl": "Loghi-studio telt eerst hoeveel scans er online staan en haalt ze dan op. Het downloaden stopt vanzelf als de schijf te vol raakt: hoeveel ruimte vrij moet blijven, staat bij Instellingen in het tabblad Wachtrij.",
+  "fy": "Loghi-studio telt earst hoefolle scans der online steane en hellet se dan op. It downloaden stoppet fansels as de skiif te fol wurdt: hoefolle romte frij bliuwe moat, stiet by Ynstellings yn it ljepblêd Wachtrige."
+ },
+ "Disk space that must stay free when books are added, in GB (default 25)": {
+  "nl": "Schijfruimte die vrij moet blijven bij het toevoegen van boeken, in GB (standaard 25)",
+  "fy": "Skiifromte dy't frij bliuwe moat by it tafoegjen fan boeken, yn GB (standert 25)"
+ },
+ "Folder with the Loghi models (may stay empty for now)": {
+  "nl": "Map met de Loghi-modellen (mag voorlopig leeg blijven)",
+  "fy": "Map mei de Loghi-modellen (mei foarearst leech bliuwe)"
+ },
+ "What to read": {
+  "nl": "Wat lezen",
+  "fy": "Wat lêze"
+ },
+ "The scans that have not been read yet": {
+  "nl": "De scans die nog niet gelezen zijn",
+  "fy": "De scans dy't noch net lêzen binne"
+ },
+ "All scans again, enlarged when the scans are small (for small writing)": {
+  "nl": "Alle scans opnieuw, vergroot als de scans klein zijn (voor klein schrift)",
+  "fy": "Alle scans op 'e nij, fergrutte as de scans lyts binne (foar lyts skrift)"
+ },
+ "All scans again, at the size of the scan": {
+  "nl": "Alle scans opnieuw, op de grootte van de scan",
+  "fy": "Alle scans op 'e nij, op 'e grutte fan 'e scan"
+ },
+ "All scans again, enlarged twice": {
+  "nl": "Alle scans opnieuw, twee keer vergroot",
+  "fy": "Alle scans op 'e nij, twa kear fergrutte"
+ },
+ "Docker is not installed. It is only needed to read books. Install Docker Engine: docs.docker.com/engine/install.": {
+  "nl": "Docker is niet geïnstalleerd. Het is alleen nodig om boeken te lezen. Installeer Docker Engine: docs.docker.com/engine/install.",
+  "fy": "Docker is net ynstallearre. It is allinnich nedich om boeken te lêzen. Ynstallearje Docker Engine: docs.docker.com/engine/install."
+ },
+ "This collection has no books, but its folder holds {0} scans itself. A collection is a folder with a sub-folder for every book: put the scans in a sub-folder, or choose the folder above it in the tab Collections.": {
+  "nl": "Deze collectie heeft geen boeken, maar in de map zelf staan {0} scans. Een collectie is een map met een submap voor elk boek: zet de scans in een submap, of kies in het tabblad Collecties de map erboven.",
+  "fy": "Dizze kolleksje hat gjin boeken, mar yn 'e map sels steane {0} scans. In kolleksje is in map mei in submap foar elk boek: set de scans yn in submap, of kies yn it ljepblêd Kolleksjes de map dêrboppe."
+ },
+ "Its folder holds {0} scans itself. A collection is a folder with a sub-folder for every book: put the scans in a sub-folder, or choose the folder above it in the tab Collections.": {
+  "nl": "In de map zelf staan {0} scans. Een collectie is een map met een submap voor elk boek: zet de scans in een submap, of kies in het tabblad Collecties de map erboven.",
+  "fy": "Yn 'e map sels steane {0} scans. In kolleksje is in map mei in submap foar elk boek: set de scans yn in submap, of kies yn it ljepblêd Kolleksjes de map dêrboppe."
+ },
+ "{0} scans cannot be shown, because their name has a space, a bracket or another character that is not allowed: in {1}. Give them names with only letters, digits, dot, hyphen and underscore.": {
+  "nl": "{0} scans kunnen niet getoond worden, omdat er een spatie, een haakje of een ander niet toegestaan teken in de naam staat: in {1}. Geef ze namen met alleen letters, cijfers, punt, streepje en laag streepje.",
+  "fy": "{0} scans kinne net toand wurde, om't der in spaasje, in heakje of in oar net tastien teken yn 'e namme stiet: yn {1}. Jou se nammen mei allinnich letters, sifers, punt, streekje en leech streekje."
+ },
+ "Docker is not installed on this computer.": {
+  "nl": "Docker is niet geïnstalleerd op deze computer.",
+  "fy": "Docker is net ynstallearre op dizze kompjûter."
+ },
+ "The tab Check says how to install it.": {
+  "nl": "Het tabblad Controle vertelt hoe je het installeert.",
+  "fy": "It ljepblêd Kontrôle fertelt hoe't jo it ynstallearje."
+ },
+ "This user may not use Docker.": {
+  "nl": "Deze gebruiker mag Docker niet gebruiken.",
+  "fy": "Dizze brûker mei Docker net brûke."
+ },
+ "Add the user to the group docker (sudo usermod -aG docker $USER), log in again and restart Loghi-studio.": {
+  "nl": "Voeg de gebruiker toe aan de groep docker (sudo usermod -aG docker $USER), log opnieuw in en start Loghi-studio opnieuw.",
+  "fy": "Foegje de brûker ta oan 'e groep docker (sudo usermod -aG docker $USER), log op 'e nij yn en start Loghi-studio op 'e nij."
+ },
+ "Start it with: sudo systemctl start docker.": {
+  "nl": "Start het met: sudo systemctl start docker.",
+  "fy": "Start it mei: sudo systemctl start docker."
+ },
+ "The queue continues by itself.": {
+  "nl": "De wachtrij gaat vanzelf verder.",
+  "fy": "De wachtrige giet fansels fierder."
+ },
+ "The tab Check says where to get it.": {
+  "nl": "Het tabblad Controle vertelt waar je het haalt.",
+  "fy": "It ljepblêd Kontrôle fertelt wêr't jo it helje."
+ },
+ "The tab Check says why each folder there was skipped.": {
+  "nl": "Het tabblad Controle vertelt waarom elke map daar is overgeslagen.",
+  "fy": "It ljepblêd Kontrôle fertelt wêrom't elke map dêr oerslein is."
+ },
+ "Reading a book again enlarged needs Pillow.": {
+  "nl": "Een boek vergroot opnieuw lezen heeft Pillow nodig.",
+  "fy": "In boek fergrutte op 'e nij lêzen hat Pillow nedich."
+ },
+ "Install it with: pip install pillow": {
+  "nl": "Installeer het met: pip install pillow",
+  "fy": "Ynstallearje it mei: pip install pillow"
+ },
+ "{0} got a name without spaces or brackets in the copy; the old names are in {1} in the book folder.": {
+  "nl": "{0} kregen in de kopie een naam zonder spaties of haakjes; de oude namen staan in {1} in de map van het boek.",
+  "fy": "{0} krigen yn 'e kopy in namme sûnder spaasjes of heakjes; de âlde nammen steane yn {1} yn 'e map fan it boek."
+ },
+ "Not enough disk space: {0} GB needed, {1} GB free ({2} GB must stay free).": {
+  "nl": "Niet genoeg schijfruimte: {0} GB nodig, {1} GB vrij ({2} GB moet vrij blijven).",
+  "fy": "Net genôch skiifromte: {0} GB nedich, {1} GB frij ({2} GB moat frij bliuwe)."
+ },
+ "Stopped: less than {0} GB of disk space is free.": {
+  "nl": "Gestopt: er is minder dan {0} GB schijfruimte vrij.",
+  "fy": "Stoppe: der is minder as {0} GB skiifromte frij."
+ },
+ "unknown collection: {0}": {
+  "nl": "onbekende collectie: {0}",
+  "fy": "ûnbekende kolleksje: {0}"
+ },
+ "field {0} must be text": {
+  "nl": "veld {0} moet tekst zijn",
+  "fy": "fjild {0} moat tekst wêze"
+ },
+ "field hits must be a list of folders": {
+  "nl": "veld hits moet een lijst met mappen zijn",
+  "fy": "fjild hits moat in list mei mappen wêze"
+ },
+ "Give the collection a name.": {
+  "nl": "Geef de collectie een naam.",
+  "fy": "Jou de kolleksje in namme."
+ },
+ "Give the folder that holds the books.": {
+  "nl": "Geef de map op waarin de boeken staan.",
+  "fy": "Jou de map op dêr't de boeken yn steane."
+ },
+ "This folder does not exist: {0}": {
+  "nl": "Deze map bestaat niet: {0}",
+  "fy": "Dizze map bestiet net: {0}"
+ },
+ "This folder cannot be read: {0}": {
+  "nl": "Deze map kan niet gelezen worden: {0}",
+  "fy": "Dizze map kin net lêzen wurde: {0}"
+ },
+ "invalid book name": {
+  "nl": "ongeldige boeknaam",
+  "fy": "ûnjildige boeknamme"
+ },
+ "this book does not exist": {
+  "nl": "dit boek bestaat niet",
+  "fy": "dit boek bestiet net"
+ },
+ "The regular expression is too long (more than 200 characters).": {
+  "nl": "De reguliere expressie is te lang (meer dan 200 tekens).",
+  "fy": "De reguliere ekspresje is te lang (mear as 200 tekens)."
+ },
+ "The request is not valid.": {
+  "nl": "Het verzoek is niet geldig.",
+  "fy": "It fersyk is net jildich."
+ },
+ "The request misses a part: {0}.": {
+  "nl": "In het verzoek ontbreekt een deel: {0}.",
+  "fy": "Yn it fersyk ûntbrekt in diel: {0}."
+ },
+ "not allowed for this account": {
+  "nl": "dit mag niet met dit account",
+  "fy": "dit mei net mei dit akkount"
+ },
+ "log in first": {
+  "nl": "log eerst in",
+  "fy": "log earst yn"
+ },
+ "Unknown action.": {
+  "nl": "Onbekende actie.",
+  "fy": "Unbekende aksje."
+ },
+ "Something went wrong on the server.": {
+  "nl": "Er ging iets mis op de server.",
+  "fy": "Der gie wat mis op de server."
+ },
+ "file not found": {
+  "nl": "bestand niet gevonden",
+  "fy": "bestân net fûn"
+ },
+ "unknown host name": {
+  "nl": "onbekende servernaam",
+  "fy": "ûnbekende servernamme"
+ },
+ "only reachable from this computer": {
+  "nl": "alleen bereikbaar vanaf deze computer",
+  "fy": "allinnich te berikken fan dizze kompjûter ôf"
+ },
+ "request from another website refused": {
+  "nl": "verzoek van een andere website geweigerd",
+  "fy": "fersyk fan in oare webside wegere"
+ },
+ "JSON only": {
+  "nl": "alleen JSON",
+  "fy": "allinnich JSON"
+ },
+ "too much data": {
+  "nl": "te veel gegevens",
+  "fy": "tefolle gegevens"
+ },
+ "invalid data": {
+  "nl": "ongeldige gegevens",
+  "fy": "ûnjildige gegevens"
+ },
+ "not available here": {
+  "nl": "hier niet beschikbaar",
+  "fy": "hjir net beskikber"
+ },
+ "invalid scan name": {
+  "nl": "ongeldige scannaam",
+  "fy": "ûnjildige scannamme"
+ },
+ "Give a person (id) or a book (v).": {
+  "nl": "Geef een persoon (id) of een boek (v) op.",
+  "fy": "Jou in persoan (id) of in boek (v) op."
+ },
+ "Searching with a regular expression is switched off on this server.": {
+  "nl": "Zoeken met een reguliere expressie is op deze server uitgeschakeld.",
+  "fy": "Sykjen mei in reguliere ekspresje is op dizze server útskeakele."
+ },
+ "not found": {
+  "nl": "niet gevonden",
+  "fy": "net fûn"
+ },
+ "invalid regular expression: {0}": {
+  "nl": "ongeldige reguliere expressie: {0}",
+  "fy": "ûnjildige reguliere ekspresje: {0}"
+ },
+ "invalid regular expression": {
+  "nl": "ongeldige reguliere expressie",
+  "fy": "ûnjildige reguliere ekspresje"
+ },
+ "This reading model is not in the models folder.": {
+  "nl": "Dit leesmodel staat niet in de modellenmap.",
+  "fy": "Dit lêsmodel stiet net yn de modellemap."
+ },
+ "Choose at least one book.": {
+  "nl": "Kies minstens één boek.",
+  "fy": "Kies op syn minst ien boek."
+ },
+ "not allowed": {
+  "nl": "dit mag niet",
+  "fy": "dit mei net"
+ },
+ "unknown queue item": {
+  "nl": "dit boek staat niet meer in de wachtrij",
+  "fy": "dit boek stiet net mear yn de wachtrige"
+ },
+ "Done on the laptop: {0} read.": {
+  "nl": "Klaar op de laptop: {0} gelezen.",
+  "fy": "Klear op de laptop: {0} lêzen."
+ },
+ "Done outside this queue: {0} read.": {
+  "nl": "Klaar buiten deze wachtrij: {0} gelezen.",
+  "fy": "Klear bûten dizze wachtrige: {0} lêzen."
+ },
+ "Done on the laptop: {0} read. {1} skipped earlier (failed twice).": {
+  "nl": "Klaar op de laptop: {0} gelezen. {1} eerder overgeslagen (twee keer mislukt).",
+  "fy": "Klear op de laptop: {0} lêzen. {1} earder oerslein (twa kear mislearre)."
+ },
+ "Done outside this queue: {0} read. {1} skipped earlier (failed twice).": {
+  "nl": "Klaar buiten deze wachtrij: {0} gelezen. {1} eerder overgeslagen (twee keer mislukt).",
+  "fy": "Klear bûten dizze wachtrige: {0} lêzen. {1} earder oerslein (twa kear mislearre)."
+ },
+ "Being read on the laptop: {0} of {1} scans read.": {
+  "nl": "Wordt op de laptop gelezen: {0} van {1} scans gelezen.",
+  "fy": "Wurdt op de laptop lêzen: {0} fan {1} scans lêzen."
+ },
+ "Partly read on the laptop: {0} of {1} scans read; the rest is read here.": {
+  "nl": "Deels op de laptop gelezen: {0} van {1} scans gelezen; de rest wordt hier gelezen.",
+  "fy": "Foar in part op de laptop lêzen: {0} fan {1} scans lêzen; de rest wurdt hjir lêzen."
+ },
+ "Partly read outside this queue: {0} of {1} scans read; the rest is read here.": {
+  "nl": "Deels buiten deze wachtrij gelezen: {0} van {1} scans gelezen; de rest wordt hier gelezen.",
+  "fy": "Foar in part bûten dizze wachtrige lêzen: {0} fan {1} scans lêzen; de rest wurdt hjir lêzen."
+ },
+ "Book {0} is already in the queue.": {
+  "nl": "Boek {0} staat al in de wachtrij.",
+  "fy": "Boek {0} stiet al yn de wachtrige."
+ },
+ "Book {0} has no unread scans.": {
+  "nl": "Boek {0} heeft geen ongelezen scans.",
+  "fy": "Boek {0} hat gjin net-lêzen scans."
+ },
+ "Waiting. {0} to read.": {
+  "nl": "Wacht. {0} te lezen.",
+  "fy": "Wachtet. {0} te lêzen."
+ },
+ "Waiting. {0} to read again, enlarged.": {
+  "nl": "Wacht. {0} opnieuw te lezen, vergroot.",
+  "fy": "Wachtet. {0} opnij te lêzen, fergrutte."
+ },
+ "Waiting. {0} to read again, at the size of the scan.": {
+  "nl": "Wacht. {0} opnieuw te lezen, op de grootte van de scan.",
+  "fy": "Wachtet. {0} opnij te lêzen, op 'e grutte fan 'e scan."
+ },
+ "Waiting. {0} to read, of which {1} failed in an earlier run.": {
+  "nl": "Wacht. {0} te lezen, waarvan {1} in een eerdere ronde mislukt.",
+  "fy": "Wachtet. {0} te lêzen, dêr't {1} fan yn in eardere rûnte mislearre binne."
+ },
+ "Waiting. {0} to read again, enlarged, of which {1} failed in an earlier run.": {
+  "nl": "Wacht. {0} opnieuw te lezen, vergroot, waarvan {1} in een eerdere ronde mislukt.",
+  "fy": "Wachtet. {0} opnij te lêzen, fergrutte, dêr't {1} fan yn in eardere rûnte mislearre binne."
+ },
+ "Waiting. {0} to read again, at the size of the scan, of which {1} failed in an earlier run.": {
+  "nl": "Wacht. {0} opnieuw te lezen, op de grootte van de scan, waarvan {1} in een eerdere ronde mislukt.",
+  "fy": "Wachtet. {0} opnij te lêzen, op 'e grutte fan 'e scan, dêr't {1} fan yn in eardere rûnte mislearre binne."
+ },
+ "Only a waiting book can be moved.": {
+  "nl": "Alleen een boek dat wacht kan verplaatst worden.",
+  "fy": "Allinnich in boek dat wachtet kin ferpleatst wurde."
+ },
+ "Unknown move.": {
+  "nl": "Onbekende verplaatsing.",
+  "fy": "Unbekende ferpleatsing."
+ },
+ "cpus must be a whole number.": {
+  "nl": "Het aantal draden overdag moet een heel getal zijn.",
+  "fy": "It tal triedden oerdei moat in hiel getal wêze."
+ },
+ "cpus_night must be a whole number.": {
+  "nl": "Het aantal draden van 23:00 tot 07:00 moet een heel getal zijn.",
+  "fy": "It tal triedden fan 23:00 oant 07:00 moat in hiel getal wêze."
+ },
+ "chunk must be a whole number.": {
+  "nl": "Het aantal scans per portie moet een heel getal zijn.",
+  "fy": "It tal scans per porsje moat in hiel getal wêze."
+ },
+ "min_free_gb must be a whole number.": {
+  "nl": "De schijfruimte die vrij moet blijven moet een heel getal zijn.",
+  "fy": "De skiifromte dy't frij bliuwe moat, moat in hiel getal wêze."
+ },
+ "cpus must be between {0} and {1}.": {
+  "nl": "Het aantal draden overdag moet tussen {0} en {1} liggen.",
+  "fy": "It tal triedden oerdei moat tusken {0} en {1} lizze."
+ },
+ "cpus_night must be between {0} and {1}.": {
+  "nl": "Het aantal draden van 23:00 tot 07:00 moet tussen {0} en {1} liggen.",
+  "fy": "It tal triedden fan 23:00 oant 07:00 moat tusken {0} en {1} lizze."
+ },
+ "chunk must be between {0} and {1}.": {
+  "nl": "Het aantal scans per portie moet tussen {0} en {1} liggen.",
+  "fy": "It tal scans per porsje moat tusken {0} en {1} lizze."
+ },
+ "min_free_gb must be between {0} and {1}.": {
+  "nl": "De schijfruimte die vrij moet blijven moet tussen {0} en {1} GB liggen.",
+  "fy": "De skiifromte dy't frij bliuwe moat, moat tusken {0} en {1} GB lizze."
+ },
+ "Paused. Choose Resume to continue.": {
+  "nl": "Gepauzeerd. Kies Hervatten om door te gaan.",
+  "fy": "Skoft. Kies Ferfetsje om fierder te gean."
+ },
+ "Loghi step {0} ({1}) keeps failing; no scan was marked as skipped. The output of Loghi is in {2}": {
+  "nl": "Loghi-stap {0} ({1}) blijft mislukken; er is geen scan als overgeslagen gemarkeerd. De uitvoer van Loghi staat in {2}",
+  "fy": "Loghi-stap {0} ({1}) bliuwt mislearjen; der is gjin scan as oerslein markearre. De útfier fan Loghi stiet yn {2}"
+ },
+ "Done: {0} read. {1} failed twice and were skipped: {2}.": {
+  "nl": "Klaar: {0} gelezen. {1} twee keer mislukt en overgeslagen: {2}.",
+  "fy": "Klear: {0} lêzen. {1} twa kear mislearre en oerslein: {2}."
+ },
+ "Done: {0} read. {1} failed twice and was skipped: {2}.": {
+  "nl": "Klaar: {0} gelezen. {1} twee keer mislukt en overgeslagen: {2}.",
+  "fy": "Klear: {0} lêzen. {1} twa kear mislearre en oerslein: {2}."
+ },
+ "The name of the book may only contain letters, digits, dot, hyphen and underscore.": {
+  "nl": "De naam van het boek mag alleen letters, cijfers, punt, streepje en laag streepje bevatten.",
+  "fy": "De namme fan it boek mei allinnich letters, sifers, punt, streekje en leech streekje befetsje."
+ },
+ "The folder of this collection does not exist.": {
+  "nl": "De map van deze collectie bestaat niet.",
+  "fy": "De map fan dizze kolleksje bestiet net."
+ },
+ "Book {0} is already being added.": {
+  "nl": "Boek {0} wordt al toegevoegd.",
+  "fy": "Boek {0} wurdt al tafoege."
+ },
+ "Book {0} already exists in this collection. Choose another name.": {
+  "nl": "Boek {0} bestaat al in deze collectie. Kies een andere naam.",
+  "fy": "Boek {0} bestiet al yn dizze kolleksje. Kies in oare namme."
+ },
+ "Waiting for its turn.": {
+  "nl": "Wacht op zijn beurt.",
+  "fy": "Wachtet oant it oan bar is."
+ },
+ "There are no scans (jpg files) in this folder.": {
+  "nl": "Er staan geen scans (jpg-bestanden) in deze map.",
+  "fy": "Der steane gjin scans (jpg-bestannen) yn dizze map."
+ },
+ "This folder already is a book in this collection.": {
+  "nl": "Deze map is al een boek in deze collectie.",
+  "fy": "Dizze map is al in boek yn dizze kolleksje."
+ },
+ "The finding aid number (toegang) must look like 13-07.": {
+  "nl": "Het toegangsnummer moet eruitzien als 13-07.",
+  "fy": "It tagongsnûmer moat der útsjen as 13-07."
+ },
+ "The inventory number must be a number.": {
+  "nl": "Het inventarisnummer moet een getal zijn.",
+  "fy": "It ynventarisnûmer moat in getal wêze."
+ },
+ "The inventory number must be between 1 and 9999.": {
+  "nl": "Het inventarisnummer moet tussen 1 en 9999 liggen.",
+  "fy": "It ynventarisnûmer moat tusken 1 en 9999 lizze."
+ },
+ "Unknown scan size.": {
+  "nl": "Onbekende scangrootte.",
+  "fy": "Unbekende scangrutte."
+ },
+ "This job is no longer running.": {
+  "nl": "Deze taak loopt niet meer.",
+  "fy": "Dizze taak rint net mear."
+ },
+ "unknown job": {
+  "nl": "onbekende taak",
+  "fy": "ûnbekende taak"
+ },
+ "Stopped at your request. What has arrived is kept.": {
+  "nl": "Gestopt op jouw verzoek. Wat binnen is, blijft bewaard.",
+  "fy": "Stoppe op jo fersyk. Wat binnen is, bliuwt bewarre."
+ },
+ "What has arrived is kept.": {
+  "nl": "Wat binnen is, blijft bewaard.",
+  "fy": "Wat binnen is, bliuwt bewarre."
+ },
+ "Done: {0} scans copied.": {
+  "nl": "Klaar: {0} scans gekopieerd.",
+  "fy": "Klear: {0} scans kopiearre."
+ },
+ "Done: {0} scans copied. {1}": {
+  "nl": "Klaar: {0} scans gekopieerd. {1}",
+  "fy": "Klear: {0} scans kopiearre. {1}"
+ },
+ "Done: {0} scans downloaded.": {
+  "nl": "Klaar: {0} scans gedownload.",
+  "fy": "Klear: {0} scans download."
+ },
+ "Done: {0} scans downloaded. {1}": {
+  "nl": "Klaar: {0} scans gedownload. {1}",
+  "fy": "Klear: {0} scans download. {1}"
+ },
+ "{0} got a name without spaces or brackets in the copy; the old names are in {1} in the book folder. {2}": {
+  "nl": "{0} kregen in de kopie een naam zonder spaties of haakjes; de oude namen staan in {1} in de map van het boek. {2}",
+  "fy": "{0} krigen yn 'e kopy in namme sûnder spaasjes of heakjes; de âlde nammen steane yn {1} yn 'e map fan it boek. {2}"
+ },
+ "The original folder was not changed.": {
+  "nl": "De oorspronkelijke map is niet veranderd.",
+  "fy": "De oarspronklike map is net feroare."
+ },
+ "The original folder was not changed. {0}": {
+  "nl": "De oorspronkelijke map is niet veranderd. {0}",
+  "fy": "De oarspronklike map is net feroare. {0}"
+ },
+ "The book is now in the reading queue.": {
+  "nl": "Het boek staat nu in de leeswachtrij.",
+  "fy": "It boek stiet no yn de lêswachtrige."
+ },
+ "The book is now in the list with the state to do.": {
+  "nl": "Het boek staat nu in de lijst met de toestand te doen.",
+  "fy": "It boek stiet no yn de list mei de tastân te dwaan."
+ },
+ "It could not be put in the reading queue: {0}": {
+  "nl": "Het kon niet in de leeswachtrij gezet worden: {0}",
+  "fy": "It koe net yn de lêswachtrige set wurde: {0}"
+ },
+ "The image server of Tresoar cannot be reached. Try again later.": {
+  "nl": "De beeldserver van Tresoar is niet bereikbaar. Probeer het later opnieuw.",
+  "fy": "De byldserver fan Tresoar is net te berikken. Besykje it letter opnij."
+ },
+ "Finding aid {0}, inventory number {1} is not online at Tresoar.": {
+  "nl": "Toegang {0}, inventarisnummer {1} staat niet online bij Tresoar.",
+  "fy": "Tagong {0}, ynventarisnûmer {1} stiet net online by Tresoar."
+ },
+ "{0} of {1} scans failed (first: scan {2}). Add the book again to fetch only the missing scans.": {
+  "nl": "{0} van {1} scans zijn mislukt (eerste: scan {2}). Voeg het boek opnieuw toe om alleen de ontbrekende scans op te halen.",
+  "fy": "{0} fan {1} scans binne mislearre (earste: scan {2}). Foegje it boek opnij ta om allinnich de ûntbrekkende scans op te heljen."
+ },
+ "The file must hold a list of people.": {
+  "nl": "In het bestand moet een lijst met personen staan.",
+  "fy": "Yn it bestân moat in list mei persoanen stean."
+ },
+ "My names": {
+  "nl": "Mijn namen",
+  "fy": "Myn nammen"
+ },
+ "unknown list": {
+  "nl": "onbekende lijst",
+  "fy": "ûnbekende list"
+ },
+ "Give the list a name.": {
+  "nl": "Geef de lijst een naam.",
+  "fy": "Jou de list in namme."
+ },
+ "The link must start with http:// or https://.": {
+  "nl": "Het webadres moet beginnen met http:// of https://.",
+  "fy": "It webadres moat begjinne mei http:// of https://."
+ },
+ "There already is a list with this name.": {
+  "nl": "Er is al een lijst met deze naam.",
+  "fy": "Der is al in list mei dizze namme."
+ },
+ "This list cannot be removed; you can remove the names in it.": {
+  "nl": "Deze lijst kan niet verwijderd worden; de namen erin wel.",
+  "fy": "Dizze list kin net fuortsmiten wurde; de nammen deryn wol."
+ },
+ "Give a name.": {
+  "nl": "Geef een naam op.",
+  "fy": "Jou in namme op."
+ },
+ "Spellings and relatives must be text.": {
+  "nl": "Spellingen en familieleden moeten tekst zijn.",
+  "fy": "Staveringen en famyljeleden moatte tekst wêze."
+ },
+ "The search mode must be fuzzy or exact.": {
+  "nl": "De zoekwijze moet ruim of exact zijn.",
+  "fy": "De sykwize moat rom of eksakt wêze."
+ },
+ "Collections must be a list.": {
+  "nl": "Collecties moet een lijst zijn.",
+  "fy": "Kolleksjes moat in list wêze."
+ },
+ "This name has no letters to search for.": {
+  "nl": "Deze naam heeft geen letters om naar te zoeken.",
+  "fy": "Dizze namme hat gjin letters om nei te sykjen."
+ },
+ "unknown name": {
+  "nl": "onbekende naam",
+  "fy": "ûnbekende namme"
+ },
+ "No names were found in the import.": {
+  "nl": "Er zijn geen namen gevonden in de import.",
+  "fy": "Der binne gjin nammen fûn yn de ymport."
+ },
+ "At most 5000 people per import.": {
+  "nl": "Hoogstens 5000 personen per import.",
+  "fy": "Op syn heechst 5000 persoanen per ymport."
+ },
+ "Every person needs a name.": {
+  "nl": "Elke persoon heeft een naam nodig.",
+  "fy": "Elke persoan hat in namme nedich."
+ },
+ "unknown strength": {
+  "nl": "onbekende sterkte",
+  "fy": "ûnbekende sterkte"
+ },
+ "Unknown state of a check.": {
+  "nl": "Onbekende toestand van een controle.",
+  "fy": "Unbekende tastân fan in kontrôle."
+ },
+ "git failed": {
+  "nl": "git is mislukt",
+  "fy": "git is mislearre"
+ },
+ "This folder is ignored by git here (.gitignore). Keep the copy in a private repository of your own; see the README.": {
+  "nl": "Deze map wordt hier door git genegeerd (.gitignore). Bewaar de kopie in een eigen, besloten repository; zie de README.",
+  "fy": "Dizze map wurdt hjir troch git negearre (.gitignore). Bewarje de kopy yn in eigen, besletten repository; sjoch de README."
+ },
+ "This folder is ignored by git here (.gitignore).": {
+  "nl": "Deze map wordt hier door git genegeerd (.gitignore).",
+  "fy": "Dizze map wurdt hjir troch git negearre (.gitignore)."
+ },
+ "Keep the copy in a private repository of your own; see the README.": {
+  "nl": "Bewaar de kopie in een eigen, besloten repository; zie de README.",
+  "fy": "Bewarje de kopy yn in eigen, besletten repository; sjoch de README."
+ },
+ "The copy is in git on this computer, but sending it on failed: {0}": {
+  "nl": "De kopie staat in git op deze computer, maar het doorsturen is mislukt: {0}",
+  "fy": "De kopy stiet yn git op dizze kompjûter, mar it trochstjoeren is mislearre: {0}"
+ },
+ "Somebody else saved this line in the meantime.": {
+  "nl": "Iemand anders heeft deze regel intussen opgeslagen.",
+  "fy": "In oar hat dizze rigel yntusken bewarre."
+ },
+ "Unknown order.": {
+  "nl": "Onbekende volgorde.",
+  "fy": "Unbekende folchoarder."
+ },
+ "Choose a role: admin, corrector or viewer.": {
+  "nl": "Kies een rol: beheerder, corrector of kijker.",
+  "fy": "Kies in rol: behearder, korrektor of sjogger."
+ },
+ "This account may not take that role.": {
+  "nl": "Dit account mag die rol niet aannemen.",
+  "fy": "Dit akkount mei dy rol net oannimme."
+ },
+ "Done: {0} read. {1}": {
+  "nl": "Klaar: {0} gelezen. {1}",
+  "fy": "Klear: {0} lêzen. {1}"
+ },
+ "Stopped at your request. The scans that were read are kept.": {
+  "nl": "Gestopt op jouw verzoek. De gelezen scans blijven bewaard.",
+  "fy": "Stoppe op jo fersyk. De lêzen scans bliuwe bewarre."
+ },
+ "Book {0}: {1}. {2}": {
+  "nl": "Boek {0}: {1}. {2}",
+  "fy": "Boek {0}: {1}. {2}"
+ },
+ "failed": {
+  "nl": "mislukt",
+  "fy": "mislearre"
+ },
+ "stopped": {
+  "nl": "gestopt",
+  "fy": "stoppe"
+ },
+ "Book {0} is next, but reading is on hold. {1}": {
+  "nl": "Boek {0} is aan de beurt, maar het lezen staat in de wacht. {1}",
+  "fy": "Boek {0} is oan bar, mar it lêzen wachtet noch. {1}"
+ },
+ "My password": {
+  "nl": "Mijn wachtwoord",
+  "fy": "Myn wachtwurd"
+ },
+ "You still log in with the password you were given. Choose your own in the tab My password.": {
+  "nl": "Je logt nog in met het wachtwoord dat je hebt gekregen. Kies je eigen wachtwoord in het tabblad Mijn wachtwoord.",
+  "fy": "Jo logge noch yn mei it wachtwurd dat jo krigen hawwe. Kies jo eigen wachtwurd yn it ljepblêd Myn wachtwurd."
+ },
+ "Choose a password that only you know, of at least 12 characters. A few words with a number in between is easy to remember. Your other sessions end; this one stays.": {
+  "nl": "Kies een wachtwoord dat alleen jij kent, van minstens 12 tekens. Een paar woorden met een getal ertussen is makkelijk te onthouden. Je andere sessies stoppen; deze blijft.",
+  "fy": "Kies in wachtwurd dat allinnich jo witte, fan op syn minst 12 tekens. In pear wurden mei in getal dertusken is maklik te ûnthâlden. Jo oare sesjes stopje; dizze bliuwt."
+ },
+ "Your password now": {
+  "nl": "Je wachtwoord nu",
+  "fy": "Jo wachtwurd no"
+ },
+ "New password": {
+  "nl": "Nieuw wachtwoord",
+  "fy": "Nij wachtwurd"
+ },
+ "New password once more": {
+  "nl": "Nieuw wachtwoord nog een keer",
+  "fy": "Nij wachtwurd noch ien kear"
+ },
+ "Save my password": {
+  "nl": "Mijn wachtwoord opslaan",
+  "fy": "Myn wachtwurd bewarje"
+ },
+ "Still logs in with the password that was given; has not chosen an own one yet.": {
+  "nl": "Logt nog in met het gegeven wachtwoord; heeft nog geen eigen wachtwoord gekozen.",
+  "fy": "Logt noch yn mei it jûne wachtwurd; hat noch gjin eigen wachtwurd keazen."
+ },
+ "The two new passwords are not the same.": {
+  "nl": "De twee nieuwe wachtwoorden zijn niet hetzelfde.",
+  "fy": "De twa nije wachtwurden binne net itselde."
+ },
+ "Your password was saved. Your other sessions have ended.": {
+  "nl": "Je wachtwoord is opgeslagen. Je andere sessies zijn gestopt.",
+  "fy": "Jo wachtwurd is bewarre. Jo oare sesjes binne stoppe."
+ },
+ "{0} saved this line at {1}, while you had it open: {2}. Look at the scan; press the same button again to save your text in its place, or skip the line.": {
+  "nl": "{0} heeft deze regel om {1} opgeslagen, terwijl jij hem open had: {2}. Kijk naar de scan; druk nog eens op dezelfde knop om jouw tekst ervoor in de plaats te zetten, of sla de regel over.",
+  "fy": "{0} hat dizze rigel om {1} bewarre, wylst jo him iepen hiene: {2}. Sjoch nei de scan; druk noch ris op deselde knop om jo tekst derfoar yn it plak te setten, of slach de rigel oer."
+ },
+ "Choose a password of at least {0} characters.": {
+  "nl": "Kies een wachtwoord van minstens {0} tekens.",
+  "fy": "Kies in wachtwurd fan op syn minst {0} tekens."
+ },
+ "The password may not be the name of the account.": {
+  "nl": "Het wachtwoord mag niet de naam van het account zijn.",
+  "fy": "It wachtwurd mei net de namme fan it akkount wêze."
+ },
+ "This is the password you have now. Choose another one.": {
+  "nl": "Dit is je huidige wachtwoord. Kies een ander.",
+  "fy": "Dit is jo wachtwurd fan no. Kies in oar."
+ },
+ "Only a waiting book can get another reading model.": {
+  "nl": "Alleen een boek dat wacht kan een ander leesmodel krijgen.",
+  "fy": "Allinnich in boek dat wachtet kin in oar lêsmodel krije."
+ },
+ "Reading books does not work on a Mac with an M processor (Apple silicon): the Loghi images are made for Intel and AMD processors. Viewing, searching and correcting work.": {
+  "nl": "Boeken lezen werkt niet op een Mac met een M-processor (Apple silicon): de Loghi-images zijn gemaakt voor processors van Intel en AMD. Bekijken, zoeken en verbeteren werken wel.",
+  "fy": "Boeken lêzen wurket net op in Mac mei in M-prosessor (Apple silicon): de Loghi-images binne makke foar prosessors fan Intel en AMD. Besjen, sykjen en ferbetterjen wurkje wol."
+ },
+ "{0} with an M processor (Apple silicon). Reading books does not work on this Mac: the Loghi images are made for Intel and AMD processors. Viewing, searching and correcting work.": {
+  "nl": "{0} met een M-processor (Apple silicon). Boeken lezen werkt niet op deze Mac: de Loghi-images zijn gemaakt voor processors van Intel en AMD. Bekijken, zoeken en verbeteren werken wel.",
+  "fy": "{0} mei in M-prosessor (Apple silicon). Boeken lêzen wurket net op dizze Mac: de Loghi-images binne makke foar prosessors fan Intel en AMD. Besjen, sykjen en ferbetterjen wurkje wol."
+ },
+ "{0} with an Intel processor. Reading books on a Mac has not been tested; the makers of Loghi do not support Macs. Everything else works.": {
+  "nl": "{0} met een Intel-processor. Boeken lezen op een Mac is niet getest; de makers van Loghi ondersteunen Macs niet. Al het andere werkt wel.",
+  "fy": "{0} mei in Intel-prosessor. Boeken lêzen op in Mac is net hifke; de makkers fan Loghi stypje Macs net. Al it oare wurket wol."
+ },
+ "{0}. The Loghi containers run as your own user, so the files they write belong to you.": {
+  "nl": "{0}. De Loghi-containers draaien als je eigen gebruiker, dus de bestanden die ze schrijven zijn van jou.",
+  "fy": "{0}. De Loghi-konteners draaie as jo eigen brûker, dus de bestannen dy't se skriuwe binne fan jo."
+ },
+ "{0} saved this line after you, so your save cannot be withdrawn any more. Open the line to see what is there now.": {
+  "nl": "{0} heeft deze regel na jou opgeslagen, dus jouw opslaan kan niet meer worden ingetrokken. Open de regel om te zien wat er nu staat.",
+  "fy": "{0} hat dizze rigel nei jo bewarre, dus jo bewarjen kin net mear ynlutsen wurde. Iepenje de rigel om te sjen wat der no stiet."
+ },
+ "1 scan cannot be shown, because its name has a space, a bracket or another character that is not allowed: in {0}. Give it a name with only letters, digits, dot, hyphen and underscore.": {
+  "nl": "1 scan kan niet getoond worden, omdat er een spatie, een haakje of een ander niet toegestaan teken in de naam staat: in {0}. Geef hem een naam met alleen letters, cijfers, punt, streepje en laag streepje.",
+  "fy": "1 scan kin net toand wurde, om't der in spaasje, in heakje of in oar net tastien teken yn 'e namme stiet: yn {0}. Jou him in namme mei allinnich letters, sifers, punt, streekje en leech streekje."
+ },
+ "Choose a password of at most {0} characters.": {
+  "nl": "Kies een wachtwoord van hooguit {0} tekens.",
+  "fy": "Kies in wachtwurd fan op syn heechst {0} tekens."
+ },
+ "Docker may use {0} GB of memory; the queue asks {1} GB for finding and reading the lines. With less, Loghi can stop on large scans.": {
+  "nl": "Docker mag {0} GB geheugen gebruiken; de wachtrij vraagt {1} GB voor het vinden en lezen van de regels. Met minder kan Loghi stoppen bij grote scans.",
+  "fy": "Docker mei {0} GB ûnthâld brûke; de wachtrige freget {1} GB foar it finen en lêzen fan de rigels. Mei minder kin Loghi stopje by grutte scans."
+ },
+ "With Docker Desktop on WSL 2 the limit is in the file .wslconfig in your user folder, in the section [wsl2], for example memory=20GB.": {
+  "nl": "Bij Docker Desktop met WSL 2 staat de grens in het bestand .wslconfig in je gebruikersmap, in het deel [wsl2], bijvoorbeeld memory=20GB.",
+  "fy": "By Docker Desktop mei WSL 2 stiet de grins yn it bestân .wslconfig yn jo brûkersmap, yn it diel [wsl2], bygelyks memory=20GB."
+ },
+ "Recommended. With Pillow Loghi-studio can read small scans enlarged; on small writing that found about half more text. Everything else works without it. Install it with the button below, or with: pip install pillow": {
+  "nl": "Aanbevolen. Met Pillow kan Loghi-studio kleine scans vergroot lezen; bij klein handschrift leverde dat ongeveer de helft meer tekst op. Al het andere werkt ook zonder. Installeer het met de knop hieronder, of met: pip install pillow",
+  "fy": "Oanrekomandearre. Mei Pillow kin Loghi-studio lytse scans fergrutte lêze; by lyts hânskrift levere dat sawat de helte mear tekst op. Al it oare wurket ek sûnder. Ynstallearje it mei de knop hjirûnder, of mei: pip install pillow"
+ },
+ "Recommended: install Pillow, so that small scans can be read enlarged. On small writing that gives about half more text. The tab Check has a button for it.": {
+  "nl": "Aanbevolen: installeer Pillow, zodat kleine scans vergroot gelezen kunnen worden. Bij klein handschrift levert dat ongeveer de helft meer tekst op. Het tabblad Controle heeft er een knop voor.",
+  "fy": "Oanrekomandearre: ynstallearje Pillow, sadat lytse scans fergrutte lêzen wurde kinne. By lyts hânskrift leveret dat sawat de helte mear tekst op. It ljepblêd Kontrôle hat der in knop foar."
+ },
+ "Install Pillow": {
+  "nl": "Pillow installeren",
+  "fy": "Pillow ynstallearje"
+ },
+ "Pillow is a small addition to Python (about 7 MB). Loghi-studio uses it to enlarge small scans before Loghi reads them: Loghi then finds many more lines in small writing. Installing takes about a minute; Loghi-studio does not need to be restarted.": {
+  "nl": "Pillow is een kleine aanvulling op Python (ongeveer 7 MB). Loghi-studio gebruikt het om kleine scans te vergroten voordat Loghi ze leest: Loghi vindt dan veel meer regels in klein handschrift. Installeren duurt ongeveer een minuut; Loghi-studio hoeft niet opnieuw gestart te worden.",
+  "fy": "Pillow is in lytse oanfolling op Python (sawat 7 MB). Loghi-studio brûkt it om lytse scans te fergrutsjen foardat Loghi se lêst: Loghi fynt dan folle mear rigels yn lyts hânskrift. Ynstallearjen duorret sawat in minút; Loghi-studio hoecht net op 'e nij start te wurden."
+ },
+ "Pillow is being installed. This takes about a minute…": {
+  "nl": "Pillow wordt geïnstalleerd. Dat duurt ongeveer een minuut…",
+  "fy": "Pillow wurdt ynstallearre. Dat duorret sawat in minút…"
+ },
+ "Pillow {0} is installed. Small scans can now be read enlarged.": {
+  "nl": "Pillow {0} is geïnstalleerd. Kleine scans kunnen nu vergroot gelezen worden.",
+  "fy": "Pillow {0} is ynstallearre. Lytse scans kinne no fergrutte lêzen wurde."
+ },
+ "Pillow is being installed already.": {
+  "nl": "Pillow wordt al geïnstalleerd.",
+  "fy": "Pillow wurdt al ynstallearre."
+ },
+ "This Python does not let pip install anything. Install Pillow with the package manager of the computer, for example: sudo apt install python3-pil": {
+  "nl": "Deze Python laat pip niets installeren. Installeer Pillow met het pakketbeheer van de computer, bijvoorbeeld: sudo apt install python3-pil",
+  "fy": "Dizze Python lit pip neat ynstallearje. Ynstallearje Pillow mei it pakketbehear fan de kompjûter, bygelyks: sudo apt install python3-pil"
+ },
+ "pip is not installed with this Python. Install pip, or install Pillow with the package manager of the computer, for example: sudo apt install python3-pil": {
+  "nl": "pip is niet bij deze Python geïnstalleerd. Installeer pip, of installeer Pillow met het pakketbeheer van de computer, bijvoorbeeld: sudo apt install python3-pil",
+  "fy": "pip is net by dizze Python ynstallearre. Ynstallearje pip, of ynstallearje Pillow mei it pakketbehear fan de kompjûter, bygelyks: sudo apt install python3-pil"
+ },
+ "Installing Pillow did not work. Try it yourself in a command window: python -m pip install pillow": {
+  "nl": "Pillow installeren is niet gelukt. Probeer het zelf in een opdrachtvenster: python -m pip install pillow",
+  "fy": "Pillow ynstallearjen is net slagge. Besykje it sels yn in kommandofinster: python -m pip install pillow"
+ },
+ "Loghi-studio version {0}.": {
+  "nl": "Loghi-studio versie {0}.",
+  "fy": "Loghi-studio ferzje {0}."
  }
 }
