@@ -1118,7 +1118,9 @@ class ServerTest(unittest.TestCase):
         d = readqueue.DockerEngine()
         d.exe = str(Path(TMP.name) / "no-docker.exe")
         which, run, rsys = readqueue.shutil.which, readqueue.subprocess.run, readqueue.sys
+        real_machine = readqueue.platform.machine
         try:
+            readqueue.platform.machine = lambda: "x86_64"     # also on a Mac with an M processor (GitHub's macOS)
             readqueue.shutil.which = lambda name: None
             self.assertIn("not installed", d.available())
             self.assertEqual(d.info()["said"], None)
@@ -1146,6 +1148,7 @@ class ServerTest(unittest.TestCase):
                 readqueue.platform.machine = machine
         finally:
             readqueue.shutil.which, readqueue.subprocess.run, readqueue.sys = which, run, rsys
+            readqueue.platform.machine = real_machine
         # Linux and macOS: the containers run as the own user; Windows has no user number
         seen = []
         call = readqueue.subprocess.call
