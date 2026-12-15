@@ -3,6 +3,15 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
+## 1.1.0 (15 Dec 2026)
+The View tab can print a scan with its text, or save it as a PDF.
+
+- View: "Print or save as PDF". The scan beside its text on a landscape A4, or line by line (each line of the scan
+  above its text, on a portrait A4). With a chosen piece only that piece goes on the sheet. The sheet names the
+  collection, book and scan, says that the text was read by the computer and only counts after reading on the
+  scan, marks the lines checked by a person and the unsure ones, and says "for own use only" for scans that are
+  private. The browser's print window makes the PDF; nothing new is needed on the server.
+
 ## 1.0.0 (14 Dec 2026)
 The first version that is not a trial version. Since 0.8.0-beta: two rounds of review by Fable 5.2 put to work,
 Linux supported and tried with a whole book, a Mac with an M processor told plainly that reading does not work

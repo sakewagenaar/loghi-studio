@@ -4,7 +4,7 @@ A local web application around [Loghi](https://github.com/knaw-huc/loghi), the h
 recognition software of the KNAW Humanities Cluster. It was made for 17th-century Frisian court,
 orphan and recess books, and it is built to be fully usable with a keyboard and a screen reader.
 
-Status: version 1.0 (14 December 2026). The interface is in English, Dutch and Frisian.
+Status: version 1.1 (15 December 2026). The interface is in English, Dutch and Frisian.
 
 Good to know:
 - It is not a product of, and not connected with, the KNAW Humanities Cluster, the makers of Loghi.
@@ -150,6 +150,9 @@ Backup: copy the folder `settings` now and then to another disk or a USB stick. 
 - **View**: the scan next to the text that was read, line by line. Unsure lines get the tag `[?]`
   (unsure) or `[??]` (very unsure); hits of the name finder get the name as a tag.
   Drag a box over a piece of the scan (key S, or Shift while dragging) to see only the text of that piece.
+  Print or save as PDF: the scan beside its text (landscape), or line by line with each line of the scan
+  above its text (portrait); with a chosen piece only that piece. The sheet names the source, says that the
+  text was read by the computer, and says "for own use only" for collections with private scans.
 - **Correct**: check a line against the scan. The line is shown cut from the scan, very large, above a
   field with the text; Enter saves and goes to the next line. A line that was read right is saved as it
   is. Every checked line is a training line for a better reading model.

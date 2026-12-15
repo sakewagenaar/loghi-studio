@@ -1622,6 +1622,18 @@ class ServerTest(unittest.TestCase):
         self.assertIn('id="check-pillow-go"', page)
         self.assertIn("if (!h.system.pillow) said.push(", page)
 
+    def test_print_sheet_is_in_the_page(self):
+        page = (server.HERE / "index.html").read_text(encoding="utf-8")
+        # the button opens the panel; the sheet is a direct child of body and only shown on paper while printing
+        self.assertIn('id="print-open" aria-expanded="false" aria-controls="print-bar"', page)
+        self.assertIn('\n<div id="sheet"></div>\n<script>', page)
+        self.assertIn("body.printing > :not(#sheet) { display: none !important; }", page)
+        # the warning that Loghi's text is only a pointer, and "own use only" for private scans, are on every sheet
+        js = page[page.index("async function makeSheet"):page.index('window.addEventListener("afterprint"')]
+        self.assertIn("A find only counts after it has been read on the scan itself.", js)
+        self.assertIn("col.private ?", js)
+        self.assertIn("This scan is for own use only.", js)
+
     def test_launch_offers_the_settings_of_an_earlier_copy(self):
         import launch
         root = Path(TMP.name) / "copies"
@@ -1897,6 +1909,12 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(call("/api/search?c=proef&q=jan", cookie=viewer)[0], 400)
             finally:
                 server.COLL.hide_private = False
+                server.COLL.get("proef")["private"] = False
+            # shown on purpose (LOGHI_SHOW_PRIVATE=1): the page still knows, so a printed sheet says "own use only"
+            server.COLL.get("proef")["private"] = True
+            try:
+                self.assertIs(json.loads(call("/api/collections", cookie=viewer)[1])[0]["private"], True)
+            finally:
                 server.COLL.get("proef")["private"] = False
             self.assertEqual(len(json.loads(call("/api/collections", cookie=viewer)[1])), 1)
             for path in ("/api/browse", "/api/queue", "/api/jobs", "/api/queue/books?c=proef", "/api/health"):

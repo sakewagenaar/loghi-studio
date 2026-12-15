@@ -3782,5 +3782,69 @@
  "Loghi-studio version {0}.": {
   "nl": "Loghi-studio versie {0}.",
   "fy": "Loghi-studio ferzje {0}."
+ },
+ "Print or save as PDF": {
+  "nl": "Afdrukken of opslaan als PDF",
+  "fy": "Ôfdrukke of bewarje as PDF"
+ },
+ "Layout of the sheet": {
+  "nl": "Indeling van het blad",
+  "fy": "Yndieling fan it blêd"
+ },
+ "Scan and text side by side (landscape)": {
+  "nl": "Scan en tekst naast elkaar (liggend)",
+  "fy": "Scan en tekst njonken elkoar (lizzend)"
+ },
+ "Line by line: each line of the scan above its text (portrait)": {
+  "nl": "Regel voor regel: elke regel van de scan boven zijn tekst (staand)",
+  "fy": "Rigel foar rigel: elke rigel fan de scan boppe syn tekst (steand)"
+ },
+ "In the print window, choose “Save as PDF” as the printer or destination to make a PDF file.": {
+  "nl": "Kies in het afdrukvenster “Opslaan als PDF” als printer of bestemming om een PDF-bestand te maken.",
+  "fy": "Kies yn it ôfdrukfinster “Opslaan als PDF” as printer of bestimming om in PDF-bestân te meitsjen."
+ },
+ "Print": {
+  "nl": "Afdrukken",
+  "fy": "Ôfdrukke"
+ },
+ "Only the chosen piece goes on the sheet: {0}.": {
+  "nl": "Alleen het gekozen stuk komt op het blad: {0}.",
+  "fy": "Allinnich it keazen stik komt op it blêd: {0}."
+ },
+ "The whole scan goes on the sheet: {0}.": {
+  "nl": "De hele scan komt op het blad: {0}.",
+  "fy": "De hiele scan komt op it blêd: {0}."
+ },
+ "There is nothing to print on this scan.": {
+  "nl": "Op deze scan is niets om af te drukken.",
+  "fy": "Op dizze scan is neat om ôf te drukken."
+ },
+ "scan {0} ({1} of {2})": {
+  "nl": "scan {0} ({1} van {2})",
+  "fy": "scan {0} ({1} fan {2})"
+ },
+ "line {0} to {1}": {
+  "nl": "regel {0} tot en met {1}",
+  "fy": "rigel {0} oant en mei {1}"
+ },
+ "The text beside the scan was read by the computer (Loghi).": {
+  "nl": "De tekst naast de scan is door de computer gelezen (Loghi).",
+  "fy": "De tekst njonken de scan is troch de kompjûter lêzen (Loghi)."
+ },
+ "Marks: ✓ checked by a person, ? unsure, ?? very unsure.": {
+  "nl": "Tekens: ✓ nagekeken door een mens, ? onzeker, ?? zeer onzeker.",
+  "fy": "Tekens: ✓ neisjoen troch in minske, ? ûnwis, ?? tige ûnwis."
+ },
+ "This scan is for own use only. Do not publish it or pass it on.": {
+  "nl": "Deze scan is alleen voor eigen gebruik. Niet publiceren en niet doorgeven.",
+  "fy": "Dizze scan is allinnich foar eigen gebrûk. Net publisearje en net trochjaan."
+ },
+ "Made with Loghi-studio {0} on {1}.": {
+  "nl": "Gemaakt met Loghi-studio {0} op {1}.",
+  "fy": "Makke mei Loghi-studio {0} op {1}."
+ },
+ "The print window opens.": {
+  "nl": "Het afdrukvenster gaat open.",
+  "fy": "It ôfdrukfinster giet iepen."
  }
 }
