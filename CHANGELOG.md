@@ -3,6 +3,34 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
+## 1.2.0 (19 Dec 2026)
+Loghi-studio can look for a new version and put it in place itself, and a book that broke off while it was
+added can be finished. The update button starts to work from this version on: coming from 1.1 or earlier,
+put this version in place by hand once (README, "Upgrading and backup").
+
+- Check: Loghi-studio looks for a new version. When the tab Check opens it asks GitHub, at most once a day,
+  whether there is a newer release, shows what is new, and names it on Home. The button "Update to version ..."
+  downloads the release, checks it (size, checksum, every name in the ZIP file), replaces the program files and
+  starts Loghi-studio again; the page reloads by itself. The files that are replaced are kept in
+  `cache/update`; when the new version does not start, they are put back and the earlier version runs again.
+  `settings`, `cache` and `training` are never written to. Not while Loghi is reading, not in server mode, not in
+  a container and not in a working copy made with git. Tried on Windows and on Linux, with a release that
+  works and with one that does not start; on macOS only the tests have run.
+- Check: when the Python package index has a newer Pillow (one that fits the Python of the computer), a button
+  brings Pillow up to date.
+- Check: the line about Python says "look at this" when its series no longer gets security fixes (3.10 since
+  October 2026), and how to get a newer one. Loghi-studio cannot replace the Python it runs on itself.
+- The version of Loghi stays the one a release of Loghi-studio was tested with; the images are not followed
+  to the newest by themselves, because a new Loghi can read differently or refuse a model.
+- Add: a book whose download or copy broke off can be added again, as the message already said. Until now that
+  was refused ("Book ... already exists in this collection"). Adding the same book again (same collection, same
+  name, same source) fetches only the scans that are still missing, at the size of the scans that are there.
+- Add: a scan that Tresoar itself does not have (a gap in the numbering) no longer counts as a failed scan. The
+  book is finished and the message names the scan ("Scan 154 is not online at Tresoar"). Before, such a book
+  could never be finished and did not go into the reading queue by itself.
+- Add: a gap in the numbering, or network trouble while the scans are counted, could cut a book short without
+  a word. The count now looks past a gap of up to three scans, and network trouble stops the job with a message.
+
 ## 1.1.0 (15 Dec 2026)
 The View tab can print a scan with its text, or save it as a PDF.
 

@@ -22,6 +22,7 @@ import json
 import os
 import re
 import string
+import subprocess
 import sys
 import tempfile
 import threading
@@ -33,7 +34,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HERE = Path(__file__).resolve().parent
 PROJECTS = HERE.parent
 SETTINGS_DIR = Path(os.environ.get("LOGHI_STUDIO_SETTINGS", HERE / "settings"))
@@ -177,10 +178,11 @@ BOOKS = None
 QUEUE = None
 CORR = None
 HEALTH = None
+UPDATE = None
 
 
 def init(path=None, engine=None):
-    global COLL, NAMES, BOOKS, QUEUE, CORR, HEALTH
+    global COLL, NAMES, BOOKS, QUEUE, CORR, HEALTH, UPDATE
     COLL = Collections(path or COLLECTIONS_FILE)
     import names
     NAMES = names.NameSearch(sys.modules[__name__], Path(path).parent if path else SETTINGS_DIR, CACHE_DIR)
@@ -193,6 +195,8 @@ def init(path=None, engine=None):
                                    Path(path).parent.parent / "training" if path else TRAINING_DIR)
     import health
     HEALTH = health.Health(sys.modules[__name__], QUEUE)
+    import update
+    UPDATE = update.Updater(sys.modules[__name__])
     _vol_cache.clear()
     _indexes.clear()
     _hits_cache.clear()
@@ -936,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
                     cols = [{k: v for k, v in c.items() if k not in ("root", "log", "hits", "index")} for c in cols]
                 return self.send_json(cols)
             if not local and path in ("/api/browse", "/api/jobs", "/api/queue", "/api/queue/books", "/api/corrections/export",
-                                      "/api/health"):
+                                      "/api/health", "/api/update"):
                 return self.send_json({"error": "not available here"}, 403)
             if path == "/api/browse":
                 return self.send_json(browse(q.get("path", "")))
@@ -956,6 +960,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(QUEUE.public())
             if path == "/api/health":             # the check of the installation (tab Check)
                 return self.send_json(HEALTH.check(fresh=q.get("fresh") == "1"))
+            if path == "/api/update":             # is there a new version; look=1 asks GitHub at most once a day
+                return self.send_json(UPDATE.status(look=q.get("look") == "1", fresh=q.get("fresh") == "1"))
             if path == "/api/queue/books":
                 return self.send_json(QUEUE.books(q["c"]))
             if path == "/api/names":
@@ -1087,6 +1093,13 @@ class Handler(BaseHTTPRequestHandler):
                                            "reading": book}, 409)
                 threading.Thread(target=stop_server, daemon=True).start()
                 return self.send_json({"ok": True}, 202)
+            if path == "/api/update" and method == "POST":          # put the newest version in place and start again
+                book, busy = reading_now(), None
+                if book:
+                    busy = f"Loghi is reading book {book} now. Wait until it is done, or stop that book in the tab Queue first."
+                elif any(j["state"] in ("waiting", "running") for j in BOOKS.public()):
+                    busy = "A book is being added now. Wait until that is done."
+                return self.send_json(UPDATE.start(busy), 202)
             if path == "/api/health/pull" and method == "POST":     # download the Loghi images that are missing
                 return self.send_json(HEALTH.pull(), 202)
             if path == "/api/health/pillow" and method == "POST":   # install Pillow (enlarging small scans)
@@ -1200,6 +1213,7 @@ def make_server(port=8771, auth=None, hosts=(), base="/", secure=True):
 
 
 PID_FILE = None            # set by main() on the own computer: launch.py ends a server that no longer answers
+PORT = None                # set by main()
 _exit = os._exit            # replaced in the tests
 
 
@@ -1230,6 +1244,24 @@ def stop_server():
     finally:                    # only reached in the tests
         for lock in held:
             lock.release()
+
+
+def restart_after_update(backup):
+    """The files of a new version are in place (update.py): start the helper that starts the new version, and that
+    puts the earlier version back when the new one does not come up; then stop. The helper is the update.py of the
+    earlier version, from the backup, so it does not depend on the new files."""
+    helper = Path(backup) / "update.py"
+    if not helper.is_file():
+        helper = HERE / "update.py"
+    flags, extra = 0, {}
+    if sys.platform == "win32":     # on its own: it must outlive this server
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        extra["start_new_session"] = True
+    subprocess.Popen([sys.executable, "-I", str(helper), "finish", str(HERE), str(PORT), str(backup)], cwd=str(HERE),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=flags, **extra)
+    stop_server()
 
 
 def migrate_dutch_names():
@@ -1278,7 +1310,9 @@ def main():
     else:                                   # the reading queue and adding books only exist on the own computer
         srv = make_server(port)
         print(f"Loghi-studio: http://127.0.0.1:{port}/")
-        global PID_FILE
+        global PID_FILE, PORT
+        PORT = port
+        UPDATE.restart = restart_after_update
         PID_FILE = Path(tempfile.gettempdir()) / f"loghi-studio-{port}.pid"
         try:
             PID_FILE.write_text(json.dumps({"pid": os.getpid(), "program": str(HERE)}), encoding="utf-8")

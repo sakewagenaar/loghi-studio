@@ -3846,5 +3846,201 @@
  "The print window opens.": {
   "nl": "Het afdrukvenster gaat open.",
   "fy": "It ôfdrukfinster giet iepen."
+ },
+ "Scan {0} is not online at Tresoar.": {
+  "nl": "Scan {0} staat niet online bij Tresoar.",
+  "fy": "Scan {0} stiet net online by Tresoar."
+ },
+ "Scan {0} is not online at Tresoar. {1}": {
+  "nl": "Scan {0} staat niet online bij Tresoar. {1}",
+  "fy": "Scan {0} stiet net online by Tresoar. {1}"
+ },
+ "{0} scans are not online at Tresoar: {1}.": {
+  "nl": "{0} scans staan niet online bij Tresoar: {1}.",
+  "fy": "{0} scans steane net online by Tresoar: {1}."
+ },
+ "{0} scans are not online at Tresoar: {1}. {2}": {
+  "nl": "{0} scans staan niet online bij Tresoar: {1}. {2}",
+  "fy": "{0} scans steane net online by Tresoar: {1}. {2}"
+ },
+ "New version of Loghi-studio": {
+  "nl": "Nieuwe versie van Loghi-studio",
+  "fy": "Nije ferzje fan Loghi-studio"
+ },
+ "When this tab opens, Loghi-studio asks GitHub at most once a day whether there is a new version, and the Python package index (pypi.org) whether there is a newer Pillow. Nothing about your collections or books is sent.": {
+  "nl": "Als dit tabblad opengaat, vraagt Loghi-studio hooguit één keer per dag aan GitHub of er een nieuwe versie is, en aan de pakketindex van Python (pypi.org) of er een nieuwere Pillow is. Er wordt niets over je collecties of boeken verstuurd.",
+  "fy": "As dit ljepblêd iepengiet, freget Loghi-studio op syn heechst ien kear deis oan GitHub oft der in nije ferzje is, en oan de pakketyndeks fan Python (pypi.org) oft der in nijere Pillow is. Der wurdt neat oer jo kolleksjes of boeken ferstjoerd."
+ },
+ "Look for a new version now": {
+  "nl": "Nu kijken of er een nieuwe versie is",
+  "fy": "No sjen oft der in nije ferzje is"
+ },
+ "What is new in this version": {
+  "nl": "Wat is er nieuw in deze versie",
+  "fy": "Wat is der nij yn dizze ferzje"
+ },
+ "The page of this version on GitHub": {
+  "nl": "De pagina van deze versie op GitHub",
+  "fy": "De side fan dizze ferzje op GitHub"
+ },
+ "Version {0} of Loghi-studio is available. The tab Check tells what is new and has a button to put it in place.": {
+  "nl": "Versie {0} van Loghi-studio is beschikbaar. In het tabblad Controle staat wat er nieuw is, met een knop om hem te installeren.",
+  "fy": "Ferzje {0} fan Loghi-studio is beskikber. Yn it ljepblêd Kontrôle stiet wat der nij is, mei in knop om him te ynstallearjen."
+ },
+ "Version {0} of Loghi-studio is available. The tab Check tells what is new.": {
+  "nl": "Versie {0} van Loghi-studio is beschikbaar. In het tabblad Controle staat wat er nieuw is.",
+  "fy": "Ferzje {0} fan Loghi-studio is beskikber. Yn it ljepblêd Kontrôle stiet wat der nij is."
+ },
+ "{0}. This series of Python has had no security fixes since {1}. Loghi-studio works with it, but a newer Python is safer. Loghi-studio cannot replace the Python it runs on itself.": {
+  "nl": "{0}. Deze reeks van Python krijgt sinds {1} geen beveiligingsreparaties meer. Loghi-studio werkt ermee, maar een nieuwere Python is veiliger. Loghi-studio kan de Python waarop het zelf draait niet vervangen.",
+  "fy": "{0}. Dizze rige fan Python krijt sûnt {1} gjin befeiligingsreparaasjes mear. Loghi-studio wurket dermei, mar in nijere Python is feiliger. Loghi-studio kin de Python dêr't it sels op draait net ferfange."
+ },
+ "Bring Python up to date with the package manager of the computer.": {
+  "nl": "Werk Python bij met het pakketbeheer van de computer.",
+  "fy": "Wurkje Python by mei it pakketbehear fan de kompjûter."
+ },
+ "Get the newest Python from python.org, install it and start Loghi-studio again. Pillow then has to be installed once more, with the button on this page.": {
+  "nl": "Haal de nieuwste Python van python.org, installeer hem en start Loghi-studio opnieuw. Pillow moet daarna nog één keer geïnstalleerd worden, met de knop op deze pagina.",
+  "fy": "Helje de nijste Python fan python.org, ynstallearje him en start Loghi-studio opnij. Pillow moat dêrnei noch ien kear ynstallearre wurde, mei de knop op dizze side."
+ },
+ "In server mode a new version is put in place by whoever runs the server.": {
+  "nl": "In servermodus wordt een nieuwe versie neergezet door wie de server beheert.",
+  "fy": "Yn servermodus wurdt in nije ferzje delset troch wa't de server beheart."
+ },
+ "This copy of Loghi-studio is a working copy made with git. Update it with git pull.": {
+  "nl": "Deze kopie van Loghi-studio is een werkkopie die met git is gemaakt. Werk hem bij met git pull.",
+  "fy": "Dizze kopy fan Loghi-studio is in wurkkopy dy't mei git makke is. Wurkje him by mei git pull."
+ },
+ "Loghi-studio runs in a container here. Build the image again from the new version.": {
+  "nl": "Loghi-studio draait hier in een container. Bouw de image opnieuw vanuit de nieuwe versie.",
+  "fy": "Loghi-studio draait hjir yn in kontener. Bou de image opnij fanút de nije ferzje."
+ },
+ "The program folder of Loghi-studio cannot be written to.": {
+  "nl": "In de programmamap van Loghi-studio kan niet geschreven worden.",
+  "fy": "Yn de programmamap fan Loghi-studio kin net skreaun wurde."
+ },
+ "Downloading version {0}: {1} of {2} MB.": {
+  "nl": "Versie {0} wordt gedownload: {1} van {2} MB.",
+  "fy": "Ferzje {0} wurdt download: {1} fan {2} MB."
+ },
+ "Checking the file of version {0}…": {
+  "nl": "Het bestand van versie {0} wordt gecontroleerd…",
+  "fy": "It bestân fan ferzje {0} wurdt kontrolearre…"
+ },
+ "Putting the files of version {0} in place…": {
+  "nl": "De bestanden van versie {0} worden neergezet…",
+  "fy": "De bestannen fan ferzje {0} wurde delset…"
+ },
+ "Loghi-studio starts again with version {0}. This page reloads by itself; that can take a minute.": {
+  "nl": "Loghi-studio start opnieuw met versie {0}. Deze pagina wordt vanzelf opnieuw geladen; dat kan een minuut duren.",
+  "fy": "Loghi-studio start opnij mei ferzje {0}. Dizze side wurdt fansels opnij laden; dat kin in minút duorje."
+ },
+ "Version {0} is available. This is version {1}.": {
+  "nl": "Versie {0} is beschikbaar. Dit is versie {1}.",
+  "fy": "Ferzje {0} is beskikber. Dit is ferzje {1}."
+ },
+ "This is the newest version ({0}). Last looked: {1}.": {
+  "nl": "Dit is de nieuwste versie ({0}). Laatst gekeken: {1}.",
+  "fy": "Dit is de nijste ferzje ({0}). Lêst sjoen: {1}."
+ },
+ "It has not been looked up yet whether there is a new version. This is version {0}.": {
+  "nl": "Er is nog niet gekeken of er een nieuwe versie is. Dit is versie {0}.",
+  "fy": "Der is noch net sjoen oft der in nije ferzje is. Dit is ferzje {0}."
+ },
+ "Loghi-studio was updated from version {0} to version {1} on {2}. The earlier files are kept in {3}.": {
+  "nl": "Loghi-studio is op {2} bijgewerkt van versie {0} naar versie {1}. De eerdere bestanden zijn bewaard in {3}.",
+  "fy": "Loghi-studio is op {2} bywurke fan ferzje {0} nei ferzje {1}. De eardere bestannen binne bewarre yn {3}."
+ },
+ "The update to version {0} on {1} did not work. The earlier version {2} was put back. What happened is in the file update.log in the folder cache/update.": {
+  "nl": "Het bijwerken naar versie {0} op {1} is niet gelukt. De eerdere versie {2} is teruggezet. Wat er gebeurde staat in het bestand update.log in de map cache/update.",
+  "fy": "It bywurkjen nei ferzje {0} op {1} is net slagge. De eardere ferzje {2} is weromset. Wat der barde stiet yn it bestân update.log yn de map cache/update."
+ },
+ "This release has no file to download. Get the new version from its page on GitHub.": {
+  "nl": "Bij deze versie staat geen bestand om te downloaden. Haal de nieuwe versie van zijn pagina op GitHub.",
+  "fy": "By dizze ferzje stiet gjin bestân om te downloaden. Helje de nije ferzje fan syn side op GitHub."
+ },
+ "Update to version {0}": {
+  "nl": "Bijwerken naar versie {0}",
+  "fy": "Bywurkje nei ferzje {0}"
+ },
+ "Update Pillow from {0} to {1}": {
+  "nl": "Pillow bijwerken van {0} naar {1}",
+  "fy": "Pillow bywurkje fan {0} nei {1}"
+ },
+ "Looking for a new version…": {
+  "nl": "Er wordt gekeken of er een nieuwe versie is…",
+  "fy": "Der wurdt sjoen oft der in nije ferzje is…"
+ },
+ "Update Loghi-studio to version {0} now?": {
+  "nl": "Loghi-studio nu bijwerken naar versie {0}?",
+  "fy": "Loghi-studio no bywurkje nei ferzje {0}?"
+ },
+ "Loghi-studio stops and starts again; that takes about a minute. Your collections, lists of names and checked lines stay as they are. The files of this version are kept, and are put back by themselves when the new version does not start.": {
+  "nl": "Loghi-studio stopt en start opnieuw; dat duurt ongeveer een minuut. Je collecties, namenlijsten en nagekeken regels blijven zoals ze zijn. De bestanden van deze versie worden bewaard en vanzelf teruggezet als de nieuwe versie niet start.",
+  "fy": "Loghi-studio stoppet en start opnij; dat duorret sawat in minút. Jo kolleksjes, nammelisten en neisjoene rigels bliuwe sa't se binne. De bestannen fan dizze ferzje wurde bewarre en fansels weromset as de nije ferzje net start."
+ },
+ "The update to version {0} has started.": {
+  "nl": "Het bijwerken naar versie {0} is begonnen.",
+  "fy": "It bywurkjen nei ferzje {0} is begûn."
+ },
+ "Pillow is being updated. This takes about a minute…": {
+  "nl": "Pillow wordt bijgewerkt. Dat duurt ongeveer een minuut…",
+  "fy": "Pillow wurdt bywurke. Dat duorret sawat in minút…"
+ },
+ "Pillow {0} is installed.": {
+  "nl": "Pillow {0} is geïnstalleerd.",
+  "fy": "Pillow {0} is ynstallearre."
+ },
+ "GitHub could not be asked for the newest version. Is there a connection to the internet?": {
+  "nl": "Het lukte niet om GitHub naar de nieuwste versie te vragen. Is er verbinding met internet?",
+  "fy": "It slagge net om GitHub nei de nijste ferzje te freegjen. Is der ferbining mei ynternet?"
+ },
+ "There is no newer version to put in place.": {
+  "nl": "Er is geen nieuwere versie om te installeren.",
+  "fy": "Der is gjin nijere ferzje om te ynstallearjen."
+ },
+ "The update is running already.": {
+  "nl": "Het bijwerken is al bezig.",
+  "fy": "It bywurkjen is al dwaande."
+ },
+ "Loghi is reading book {0} now. Wait until it is done, or stop that book in the tab Queue first.": {
+  "nl": "Loghi leest nu boek {0}. Wacht tot dat klaar is, of stop dat boek eerst in het tabblad Wachtrij.",
+  "fy": "Loghi lêst no boek {0}. Wachtsje oant dat klear is, of stopje dat boek earst yn it ljepblêd Wachtrige."
+ },
+ "A book is being added now. Wait until that is done.": {
+  "nl": "Er wordt nu een boek toegevoegd. Wacht tot dat klaar is.",
+  "fy": "Der wurdt no in boek tafoege. Wachtsje oant dat klear is."
+ },
+ "The file of the new version is larger than expected. Nothing was changed.": {
+  "nl": "Het bestand van de nieuwe versie is groter dan verwacht. Er is niets veranderd.",
+  "fy": "It bestân fan de nije ferzje is grutter as ferwachte. Der is neat feroare."
+ },
+ "The file of the new version is not a ZIP file of Loghi-studio. Nothing was changed.": {
+  "nl": "Het bestand van de nieuwe versie is geen ZIP-bestand van Loghi-studio. Er is niets veranderd.",
+  "fy": "It bestân fan de nije ferzje is gjin ZIP-bestân fan Loghi-studio. Der is neat feroare."
+ },
+ "The file of the new version did not arrive whole. Try again.": {
+  "nl": "Het bestand van de nieuwe versie is niet in zijn geheel aangekomen. Probeer het opnieuw.",
+  "fy": "It bestân fan de nije ferzje is net yn syn gehiel oankommen. Besykje it opnij."
+ },
+ "The file of the new version is not the file that GitHub names: its checksum differs. Nothing was changed.": {
+  "nl": "Het bestand van de nieuwe versie is niet het bestand dat GitHub noemt: de controlesom wijkt af. Er is niets veranderd.",
+  "fy": "It bestân fan de nije ferzje is net it bestân dat GitHub neamt: de kontrôlesom wykt ôf. Der is neat feroare."
+ },
+ "The file of the new version holds another version than the release says. Nothing was changed.": {
+  "nl": "In het bestand van de nieuwe versie zit een andere versie dan de release zegt. Er is niets veranderd.",
+  "fy": "Yn it bestân fan de nije ferzje sit in oare ferzje as de release seit. Der is neat feroare."
+ },
+ "The file of the new version is not at the place of the releases. Nothing was changed.": {
+  "nl": "Het bestand van de nieuwe versie staat niet op de plek van de releases. Er is niets veranderd.",
+  "fy": "It bestân fan de nije ferzje stiet net op it plak fan de releases. Der is neat feroare."
+ },
+ "The update did not work; nothing was changed. What went wrong is in the file update.log in the folder cache/update.": {
+  "nl": "Het bijwerken is niet gelukt; er is niets veranderd. Wat er misging staat in het bestand update.log in de map cache/update.",
+  "fy": "It bywurkjen is net slagge; der is neat feroare. Wat der misgie stiet yn it bestân update.log yn de map cache/update."
+ },
+ "Pillow could not be replaced, probably because Loghi-studio has it in use. Stop Loghi-studio, give this command in a command window and start Loghi-studio again: python -m pip install --upgrade pillow": {
+  "nl": "Pillow kon niet vervangen worden, waarschijnlijk omdat Loghi-studio het in gebruik heeft. Stop Loghi-studio, geef deze opdracht in een opdrachtvenster en start Loghi-studio opnieuw: python -m pip install --upgrade pillow",
+  "fy": "Pillow koe net ferfongen wurde, wierskynlik om't Loghi-studio it yn gebrûk hat. Stopje Loghi-studio, jou dizze opdracht yn in kommandofinster en start Loghi-studio opnij: python -m pip install --upgrade pillow"
  }
 }

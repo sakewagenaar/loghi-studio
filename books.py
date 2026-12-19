@@ -8,6 +8,10 @@ Jobs run one at a time in a background thread and are kept in settings/jobs.json
 interrupted job continues after a restart (files that are already there are skipped).
 Only new book folders are created; existing files are never changed or deleted.
 
+A job that failed or was stopped half-way is taken up by adding the same book again (same collection, same name,
+same source): only the scans that are still missing are fetched. A scan that Tresoar itself does not have (a gap
+in the numbering) is named in the message and does not keep the book from being finished.
+
 A scan whose name has a space, a bracket or another character that cannot be part of an address gets a new name
 in the copy ("scan (1).jpg" becomes "scan_1.jpg"); the old and new names are kept in .loghi-studio-names.json
 in the book folder. Loghi itself also stumbles on such names.
@@ -32,6 +36,7 @@ TRESOAR = "https://tresoar-images.memorix.nl/frl/thumb/{size}x{size}/"
 SIZES = (1600, 2000, 3000)
 IMG_EXT = (".jpg", ".jpeg")
 OPEN_STATES = ("waiting", "running")
+UNREACHABLE = "The image server of Tresoar cannot be reached. Try again later."
 
 
 def tresoar_url(access, inv, scan, size, digits=6):
@@ -132,16 +137,31 @@ class Jobs:
             raise ValueError("The folder of this collection does not exist.")
         return root / book
 
-    def _check_new(self, cid, book):
+    def _unfinished(self, cid, book, kind, source):
+        """The last job for this book, when it broke off (failed or stopped) and came from the same source.
+        Adding such a book again goes on where it stopped: the scans that have arrived are skipped."""
+        with self.lock:
+            last = next((j for j in reversed(self.jobs) if j["collection"] == cid and j["book"] == book), None)
+        if last is None or last["state"] not in ("failed", "stopped") or last["kind"] != kind:
+            return None
+        if kind == "folder":
+            def norm(p):
+                return os.path.normcase(os.path.abspath(p or ""))
+            return last if norm(last.get("source")) == norm(source) else None
+        return last if (last.get("access"), last.get("inv")) == source else None
+
+    def _check_new(self, cid, book, kind, source):
+        """(folder of the book, the job that broke off and is taken up again or None)."""
         d = self._book_dir(cid, book)
         with self.lock:
             if any(j["collection"] == cid and j["book"] == book and j["state"] in OPEN_STATES for j in self.jobs):
                 raise ValueError(f"Book {book} is already being added.")
-        if d.exists():
+        earlier = self._unfinished(cid, book, kind, source)
+        if d.exists() and earlier is None:
             with os.scandir(d) as it:
                 if any(e.name.lower().endswith(IMG_EXT) for e in it):
                     raise ValueError(f"Book {book} already exists in this collection. Choose another name.")
-        return d
+        return d, earlier
 
     def _new(self, kind, cid, book, **extra):
         job = {"id": uuid.uuid4().hex[:10], "kind": kind, "collection": cid, "book": book, "state": "waiting",
@@ -159,7 +179,7 @@ class Jobs:
         files = [e for e in os.scandir(src) if e.is_file() and e.name.lower().endswith(IMG_EXT)]
         if not files:
             raise ValueError("There are no scans (jpg files) in this folder.")
-        dest = self._check_new(cid, book)
+        dest, _ = self._check_new(cid, book, "folder", str(src))
         if dest.resolve() == src.resolve():
             raise ValueError("This folder already is a book in this collection.")
         need = sum(e.stat().st_size for e in files) / 1e9
@@ -180,7 +200,9 @@ class Jobs:
         if int(size) not in SIZES:
             raise ValueError("Unknown scan size.")
         book = (book or "").strip() or f"{inv:04d}"
-        self._check_new(cid, book)
+        _, earlier = self._check_new(cid, book, "tresoar", (access.strip(), inv))
+        if earlier:                 # the missing scans come at the size of the scans that are there
+            size = earlier.get("size", size)
         return self._new("tresoar", cid, book, access=access.strip(), inv=inv, size=int(size), read_model=read_model)
 
     def cancel(self, jid):
@@ -238,8 +260,19 @@ class Jobs:
     def _exists(self, job, scan):
         return self.fetch(tresoar_url(job["access"], job["inv"], scan, 80, job.get("digits", 6)), 30)
 
+    def _near(self, job, scan):
+        """Is this scan online, or one of the three after it? The numbering at Tresoar has a gap now and then
+        (13-16 inv. 241 has no scan 154); without this look ahead a gap would be taken for the end of the book."""
+        for s in range(scan, scan + 4):
+            found = self._exists(job, s)
+            if found is None:       # network trouble is not "past the end": the book would be cut short
+                raise RuntimeError(UNREACHABLE)
+            if found:
+                return True
+        return False
+
     def _count(self, job):
-        """Number of scans online (binary search with tiny images); 0 = not online, None = network trouble."""
+        """Number of the last scan online (binary search with tiny images); 0 = not online, None = network trouble."""
         first = None
         for digits in (6, 5, 4):
             job["digits"] = digits
@@ -251,13 +284,13 @@ class Jobs:
         if first is False:
             return 0
         lo, hi = 1, 2
-        while self._exists(job, hi):
+        while self._near(job, hi):
             lo, hi = hi, hi * 2
             if hi > 20000:
                 break
         while hi - lo > 1:
             mid = (lo + hi) // 2
-            if self._exists(job, mid):
+            if self._near(job, mid):
                 lo = mid
             else:
                 hi = mid
@@ -267,20 +300,21 @@ class Jobs:
         self._set(job, message="Counting the scans that are online.")
         total = self._count(job)
         if total is None:
-            raise RuntimeError("The image server of Tresoar cannot be reached. Try again later.")
+            raise RuntimeError(UNREACHABLE)
         if total == 0:
             raise RuntimeError(f"Finding aid {job['access']}, inventory number {job['inv']} is not online at Tresoar.")
         self._set(job, total=total)
         dest.mkdir(exist_ok=True)
-        failed = []
+        failed, absent = [], []
 
         def one(scan):
+            """True: the scan is there. False: Tresoar does not have it (404). None: network trouble."""
             target = dest / f"{scan:06d}.jpg"
             if target.exists() and target.stat().st_size > 1000:
                 return True
             data = self.fetch(tresoar_url(job["access"], job["inv"], scan, job["size"], job.get("digits", 6)))
             if not data:
-                return False
+                return data
             tmp = dest / f"{scan:06d}.jpg.part"
             tmp.write_bytes(data)
             os.replace(tmp, target)
@@ -291,14 +325,32 @@ class Jobs:
                 self._guard(job, dest)
                 batch = list(range(start, min(start + 8, total + 1)))
                 for scan, ok in zip(batch, ex.map(one, batch)):
-                    if not ok:
+                    if ok is None:
                         failed.append(scan)
+                    elif not ok:
+                        absent.append(scan)
                 self._set(job, done=batch[-1], message=f"Downloading: {batch[-1]} of {total} scans.")
+        # A scan that Tresoar does not have is a gap in the numbering: it will never come, so it must not keep the
+        # book from being finished. Asked once more at the end, and only believed while the last scan still answers:
+        # a server that is out of order for a moment says "not there" for every scan.
+        if absent:
+            again = {scan: one(scan) for scan in absent}
+            failed += [s for s, ok in again.items() if ok is None]
+            absent = [s for s, ok in again.items() if ok is False]
+            if absent and not self._exists(job, total):
+                failed, absent = sorted(failed + absent), []
         if failed:
             raise RuntimeError(f"{len(failed)} of {total} scans failed (first: scan {failed[0]}). "
                                "Add the book again to fetch only the missing scans.")
-        (dest / ".dl_done").write_text(str(total))
-        return f"Done: {total} scans downloaded."
+        got = total - len(absent)
+        (dest / ".dl_done").write_text(str(got))
+        self._set(job, absent=absent)
+        if len(absent) == 1:
+            return f"Done: {got} scans downloaded. Scan {absent[0]} is not online at Tresoar."
+        if absent:
+            numbers = ", ".join(map(str, absent[:20])) + (", …" if len(absent) > 20 else "")
+            return f"Done: {got} scans downloaded. {len(absent)} scans are not online at Tresoar: {numbers}."
+        return f"Done: {got} scans downloaded."
 
     def _run(self, job):
         self._set(job, state="running", message="Running.")

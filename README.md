@@ -4,7 +4,7 @@ A local web application around [Loghi](https://github.com/knaw-huc/loghi), the h
 recognition software of the KNAW Humanities Cluster. It was made for 17th-century Frisian court,
 orphan and recess books, and it is built to be fully usable with a keyboard and a screen reader.
 
-Status: version 1.1 (15 December 2026). The interface is in English, Dutch and Frisian.
+Status: version 1.2 (19 December 2026). The interface is in English, Dutch and Frisian.
 
 Good to know:
 - It is not a product of, and not connected with, the KNAW Humanities Cluster, the makers of Loghi.
@@ -123,7 +123,8 @@ model as a zip file.
 
 ### 5. Checking the installation
 The tab Check ("Controle" in Dutch) shows what is present and what is missing: Docker, the three images,
-the models folder and the models.
+the models folder and the models. It also looks for a new version of Loghi-studio (see Upgrading and backup),
+offers to bring Pillow up to date, and says so when the Python on the computer no longer gets security fixes.
 
 ## Upgrading and backup
 Everything you make yourself is in the folder `settings` inside the program folder: the collections, the
@@ -131,7 +132,24 @@ lists of names, the reading queue and the checked lines (`settings/corrections`)
 Loghi read stay in the folders of the collections; Loghi-studio never puts them in the program folder.
 The folders `cache` and `training` can be made again.
 
-To install a new version:
+To install a new version, from version 1.2 on: open the tab Check. When it opens, Loghi-studio asks GitHub, at
+most once a day, whether there is a newer release ("Look for a new version now" asks at once), and shows what
+is new in it. The button "Update to version ..." then does the rest:
+- it downloads the ZIP file of the release and checks it (size and checksum as GitHub gives them, and every
+  name inside it);
+- it replaces the program files. The files that are replaced go to `cache/update/backup-<version>-<time>`
+  first; `settings`, `cache` and `training` are never written to;
+- Loghi-studio stops and starts again, and the page reloads by itself. When the new version does not start,
+  the earlier files are put back and the earlier version is started again. What happened is in
+  `cache/update/update.log`.
+
+The button is not offered while Loghi is reading a book, in server mode, in a container, or in a working copy
+made with git (use `git pull` there). Looking for a new version sends nothing but the usual request: no names
+of collections or books. The Loghi images are not replaced by the button: a release of Loghi-studio names the
+version of Loghi it was tested with, and the tab Check offers to download those images when they are missing.
+Python is not replaced either; install a newer Python yourself when the tab Check advises it.
+
+By hand, or coming from a version before 1.2:
 1. Stop the old copy with `stop_loghi_studio.bat`.
 2. Unpack the new version into a new folder next to the old one (for example both in `Downloads` or both on
    the Desktop).
@@ -235,7 +253,8 @@ Backup: copy the folder `settings` now and then to another disk or a USB stick. 
   refuses requests from other websites.
 - `names.py`: the name finder. `books.py`: adding books. `readqueue.py`: the reading queue.
   `corrections.py`: lines checked by a person and the training set. `auth.py`: accounts in server mode.
-  `health.py`: the tab Check. `launch.py`: starting and stopping, used by the start and stop scripts.
+  `health.py`: the tab Check. `update.py`: looking for a new version and putting it in place.
+  `launch.py`: starting and stopping, used by the start and stop scripts.
 - `tools_gedcom_names.py`: makes an import file for the name finder from a GEDCOM file.
 - `reading_errors.json`: which letter changes are typical reading errors of Loghi, for the hits with a
   possible reading error. `tools_reading_errors.py` learns it from an index made by people (and measures
@@ -249,7 +268,8 @@ Backup: copy the folder `settings` now and then to another disk or a USB stick. 
   after the last check and once when it starts, and pushes the branch (every commit of the branch that was
   not sent yet goes along). The Correct tab says when the last copy was made, or why it failed.
 - `training/`: training sets made from the corrections (not in git; can be made again).
-- `cache/`: search index, name hits, Loghi logs and `server.err` of the start script (not in git).
+- `cache/`: search index, name hits, Loghi logs, `server.err` of the start script, and `update/` with the
+  files of the earlier version after an update (not in git).
 - `tests/`: `python -m unittest discover -s tests` (Docker is replaced by a fake; no scans are touched).
 
 ## Rules

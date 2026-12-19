@@ -588,6 +588,119 @@ class ServerTest(unittest.TestCase):
         shutil.rmtree(self.root / "0077")
         server._vol_cache.clear()
 
+    def test_add_book_again_after_a_break(self):
+        """A job that broke off goes on when the same book is added again; a scan Tresoar does not have is no failure."""
+        import books
+        import re
+        import shutil
+        B = server.BOOKS
+        B.min_free_gb = 0
+        shelf = {"0081": {"online": 30, "gap": {16}}, "0083": {"online": 10, "gap": set()}}
+        down, fetched, S = {7}, [], {"broken": False, "seen_full": False}
+
+        def fake(url, timeout=120):
+            inv = re.search(r"_(\d{4})%2F", url).group(1)
+            num = url.rsplit("_", 1)[1].split(".")[0]
+            scan, full = int(num), "/80x80/" not in url
+            if inv not in shelf or len(num) != 6:
+                return False
+            if full:
+                S["seen_full"] = True
+                fetched.append((inv, scan, url.split("/thumb/")[1].split("/")[0]))
+                if scan in down:
+                    return None                                 # network trouble
+            if S["broken"] and (not full and S["seen_full"] or full and scan > 4):
+                return False                                    # a server out of order says "not there" for everything
+            book = shelf[inv]
+            return (b"\xff\xd8" + bytes(1500)) if scan <= book["online"] and scan not in book["gap"] else False
+
+        B.fetch = fake
+        add = {"collection": "proef", "kind": "tresoar", "access": "13-16", "inv": 81, "size": 2000}
+        self.assertEqual(self.call("/api/books", "POST", add)[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        # scan 16 is a gap right where the count looks (2, 4, 8, 16): the book is not cut short there
+        self.assertEqual((job["state"], job["total"]), ("failed", 30))
+        self.assertIn("1 of 30 scans failed (first: scan 7). Add the book again", job["message"])
+        self.assertEqual(len(list((self.root / "0081").glob("*.jpg"))), 28)
+        self.assertFalse((self.root / "0081" / ".dl_done").exists())
+        # the same name for another source stays refused
+        self.assertEqual(self.call("/api/books", "POST", dict(add, inv=83, book="0081"))[0], 400)
+        self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "folder", "book": "0081",
+                                                          "path": str(self.root / "0081")})[0], 400)
+        # added again, as the message says: only what is missing is asked, at the size of the scans that are there
+        down.clear(); fetched.clear()
+        code, job = self.call("/api/books", "POST", dict(add, size=3000))
+        self.assertEqual((code, job["size"]), (201, 2000))
+        self.assertEqual(self.call("/api/books", "POST", add)[0], 400)             # already being added
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["absent"]), ("done", [16]))
+        self.assertEqual(job["message"], "Done: 29 scans downloaded. Scan 16 is not online at Tresoar. "
+                                         "The book is now in the list with the state to do.")
+        self.assertEqual(sorted(set(fetched)), [("0081", 7, "2000x2000"), ("0081", 16, "2000x2000")])
+        self.assertEqual(len(list((self.root / "0081").glob("*.jpg"))), 29)
+        self.assertEqual((self.root / "0081" / ".dl_done").read_text(), "29")
+        self.assertEqual(self.call("/api/books", "POST", add)[0], 400)             # finished: the book exists
+        # a server that is out of order half-way: "not there" for every scan is not believed
+        S.update(broken=True, seen_full=False)
+        add = dict(add, inv=83)
+        self.assertEqual(self.call("/api/books", "POST", add)[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual(job["state"], "failed")
+        self.assertIn("6 of 10 scans failed (first: scan 5)", job["message"])
+        self.assertFalse((self.root / "0083" / ".dl_done").exists())
+        S["broken"] = False
+        self.assertEqual(self.call("/api/books", "POST", add)[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["message"].split(". ")[0]), ("done", "Done: 10 scans downloaded"))
+        self.assertEqual(len(list((self.root / "0083").glob("*.jpg"))), 10)
+        # network trouble while counting is not the end of the book
+        S["seen_full"] = False
+        B.fetch = lambda url, timeout=120: None if url.endswith("_000008.jp2") else fake(url, timeout)
+        shelf["0084"] = {"online": 10, "gap": set()}
+        self.assertEqual(self.call("/api/books", "POST", dict(add, inv=84))[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["message"]), ("failed", books.UNREACHABLE))
+        self.assertFalse((self.root / "0084").exists())
+        B.fetch = fake
+        # a copy from a folder that was stopped half-way goes on as well
+        src = Path(TMP.name) / "bron_half"
+        src.mkdir(exist_ok=True)
+        for i in (1, 2, 3):
+            (src / f"{i:06d}.jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        other = Path(TMP.name) / "bron_anders"
+        other.mkdir(exist_ok=True)
+        (other / "000001.jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        folder = {"collection": "proef", "kind": "folder", "book": "half_map", "path": str(src)}
+        self.assertEqual(self.call("/api/books", "POST", folder)[0], 201)
+        looks = []
+
+        def guard(job, dest):
+            looks.append(1)
+            if len(looks) == 2:
+                raise books.Stopped("Stopped at your request. What has arrived is kept.")
+
+        B._guard = guard
+        try:
+            B.run_pending()
+        finally:
+            del B._guard
+        self.assertEqual(self.call("/api/jobs")[1][0]["state"], "stopped")
+        self.assertEqual([f.name for f in (self.root / "half_map").iterdir()], ["000001.jpg"])
+        self.assertEqual(self.call("/api/books", "POST", dict(folder, path=str(other)))[0], 400)   # another folder
+        self.assertEqual(self.call("/api/books", "POST", folder)[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["done"]), ("done", 3))
+        self.assertEqual(sorted(f.name for f in (self.root / "half_map").iterdir()), ["000001.jpg", "000002.jpg", "000003.jpg"])
+        for name in ("0081", "0083", "half_map"):
+            shutil.rmtree(self.root / name)
+        server._vol_cache.clear()
+
     # ---- reading queue
     def make_book(self, name, n):
         d = self.root / name
@@ -1606,6 +1719,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(code, 200, r)
             self.assertEqual(asked[-1][:5], [sys.executable, "-m", "pip", "install", "--disable-pip-version-check"])
             self.assertEqual(asked[-1][-1], "pillow")
+            self.assertIn("--upgrade", asked[-1])          # the same button brings Pillow up to date
             answer.update(code=1, err="error: externally-managed-environment")
             code, r = self.call("/api/health/pillow", "POST", {})
             self.assertEqual(code, 400)
@@ -1614,6 +1728,8 @@ class ServerTest(unittest.TestCase):
             self.assertIn("pip is not installed", self.call("/api/health/pillow", "POST", {})[1]["error"])
             answer.update(err="network down")
             self.assertIn("python -m pip install pillow", self.call("/api/health/pillow", "POST", {})[1]["error"])
+            answer.update(err="ERROR: Could not install packages due to an OSError: [WinError 5] Access is denied: '_imaging.pyd'")
+            self.assertIn("python -m pip install --upgrade pillow", self.call("/api/health/pillow", "POST", {})[1]["error"])
             self.assertFalse(server.HEALTH.installing)          # free again after every attempt
         finally:
             health.subprocess.run = run
@@ -1621,6 +1737,252 @@ class ServerTest(unittest.TestCase):
         page = (server.HERE / "index.html").read_text(encoding="utf-8")
         self.assertIn('id="check-pillow-go"', page)
         self.assertIn("if (!h.system.pillow) said.push(", page)
+
+    def test_update_looks_checks_and_puts_in_place(self):
+        """A new version: asked at GitHub at most once a day, its ZIP file checked, the files replaced with a backup,
+        and the earlier version put back when the new one does not start."""
+        import datetime
+        import hashlib
+        import io
+        import shutil
+        import types
+        import zipfile
+        import update
+        self.assertTrue(update.newer("v1.2.0", "1.1.0"))
+        self.assertTrue(update.newer("1.10.0", "1.9.3"))
+        self.assertTrue(update.newer("1.0.0", "1.0.0-beta"))
+        for a, b in (("1.1.0", "1.1.0"), ("1.0.0", "1.1.0"), ("nonsense", "1.1.0"), (None, "1.1.0")):
+            self.assertFalse(update.newer(a, b), (a, b))
+        self.assertEqual(update.python_end((3, 10), datetime.date(2026, 12, 19)), "2026-10")
+        self.assertIsNone(update.python_end((3, 10), datetime.date(2026, 10, 20)))
+        self.assertIsNone(update.python_end((3, 14), datetime.date(2026, 12, 19)))
+        self.assertIsNone(update.python_end((3, 99), datetime.date(2040, 1, 1)))
+
+        def make_zip(version, files=None, leave_out=(), prefix=None):
+            prefix = f"loghi-studio-{version}/" if prefix is None else prefix
+            content = {"server.py": f'import os\nVERSION = "{version}"\n', "index.html": f"page {version}", "launch.py": "new launch",
+                       "update.py": "new update", "lang/translations.json": "{}", "brand_new.py": "x = 1"}
+            content.update(files or {})
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for name, text in content.items():
+                    if name not in leave_out:
+                        z.writestr(prefix + name, text)
+            return buf.getvalue()
+
+        def release(version, data):
+            return {"tag_name": "v" + version, "html_url": f"https://github.com/x/y/releases/tag/v{version}", "body": "What is **new**",
+                    "published_at": "2026-12-19T10:00:00Z",
+                    "assets": [{"name": f"loghi-studio-{version}.zip", "state": "uploaded", "size": len(data),
+                                "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+                                "browser_download_url": f"{update.DOWNLOADS}v{version}/loghi-studio-{version}.zip"}]}
+
+        home = Path(TMP.name) / "update_trial"
+        shutil.rmtree(home, ignore_errors=True)
+        prog = home / "program"
+        old = {"server.py": 'VERSION = "1.0.0"\n', "index.html": "page old", "launch.py": "old launch", "update.py": "old update",
+               "lang/translations.json": "old", "old_only.py": "never part of a release", "settings/collections.json": "mine",
+               "training/lines.txt": "mine too"}
+        for name, text in old.items():
+            (prog / name).parent.mkdir(parents=True, exist_ok=True)
+            (prog / name).write_text(text, encoding="utf-8")
+
+        def now(name):
+            return (prog / name).read_text(encoding="utf-8")
+
+        srv = types.SimpleNamespace(HERE=prog, CACHE_DIR=prog / "cache", VERSION="1.0.0")
+        net = {"down": False, "release": release("9.9.9", make_zip("9.9.9")), "data": make_zip("9.9.9"), "asked": [], "from": [],
+               "pillow needs": ">=3.10"}
+
+        def fake_fetch(url, version="", **k):
+            net["asked"].append(url)
+            if net["down"]:
+                raise OSError("no network")
+            return json.dumps(net["release"] if url == update.LATEST else {"info": {"version": "99.0.0", "requires_python": net["pillow needs"]}}).encode()
+
+        def fake_download(url, target, progress=None, version="", **k):
+            net["from"].append(url)
+            Path(target).write_bytes(net["data"])
+            if progress:
+                progress(len(net["data"]))
+
+        def github():
+            return net["asked"].count(update.LATEST)
+
+        U = update.Updater(srv, fake_fetch, fake_download)
+        started = []
+        U.restart = started.append
+
+        def run(expect):
+            U.start()
+            end = time.time() + 20
+            while time.time() < end and not (started if expect == "restarting" else U.job["state"] == "failed"):
+                time.sleep(0.02)
+            self.assertEqual(U.job["state"], expect, U.job)
+
+        # looking: nothing is asked without look; with look once a day; fresh asks now; no network keeps what was known
+        st = U.status()
+        self.assertEqual((st["latest"], st["newer"], st["can"], github()), (None, False, False, 0))
+        self.assertRaises(ValueError, U.start)
+        st = U.status(look=True)
+        self.assertEqual((st["current"], st["latest"], st["newer"], st["can"], st["blocked"], github()), ("1.0.0", "9.9.9", True, True, None, 1))
+        self.assertEqual((st["notes"], st["error"]), ("What is **new**", None))
+        self.assertEqual((U.status(look=True)["latest"], github()), ("9.9.9", 1))
+        self.assertEqual((U.status(fresh=True)["latest"], github()), ("9.9.9", 2))
+        net["down"] = True
+        st = U.status(fresh=True)
+        self.assertEqual((st["latest"], st["newer"], github()), ("9.9.9", True, 3))
+        self.assertIn("could not be asked", st["error"])
+        U.status(look=True)
+        self.assertEqual(github(), 3)                           # not again at once after it did not work
+        net["down"] = False
+        self.assertIsNone(U.status(fresh=True)["error"])
+        self.assertEqual((update.python_fits(">=3.11", (3, 10)), update.python_fits(">=3.11", (3, 11)), update.python_fits(None), update.python_fits(">=3.9, <4")),
+                         (False, True, True, True))
+        if st["pillow"]["have"]:
+            self.assertEqual((st["pillow"]["latest"], st["pillow"]["newer"]), ("99.0.0", True))
+            net["pillow needs"] = ">=3.99"                      # a Pillow for a newer Python than this one is not offered
+            self.assertEqual(U.status(fresh=True)["pillow"]["newer"], False)
+            net["pillow needs"] = ">=3.10"
+        # where it is not done: a working copy made with git; and not while Loghi reads
+        (prog / ".git").mkdir()
+        self.assertEqual((U.status()["blocked"], U.status()["can"]), ("git", False))
+        with self.assertRaises(ValueError) as e:
+            U.start()
+        self.assertIn("git pull", str(e.exception))
+        (prog / ".git").rmdir()
+        with self.assertRaises(ValueError) as e:
+            U.start("Loghi is reading book 0001 (proef) now.")
+        self.assertIn("is reading", str(e.exception))
+        # a ZIP file that is not what the release named, or that could write outside the program: nothing changes
+        good = make_zip("9.9.9")
+        (home / "t.zip").write_bytes(good)
+        update.check_zip(home / "t.zip", "9.9.9", len(good), "sha256:" + hashlib.sha256(good).hexdigest())
+        self.assertRaisesRegex(ValueError, "whole", update.check_zip, home / "t.zip", "9.9.9", len(good) + 1)
+        self.assertRaisesRegex(ValueError, "checksum", update.check_zip, home / "t.zip", "9.9.9", None, "sha256:" + "0" * 64)
+        self.assertRaisesRegex(ValueError, "checksum", update.check_zip, home / "t.zip", "9.9.9", None, "md5:abc")
+        self.assertRaisesRegex(ValueError, "another version", update.check_zip, home / "t.zip", "9.9.8")
+        for bad in (b"this is no zip file", make_zip("9.9.9", leave_out=("update.py",)), make_zip("9.9.9", {"../evil.txt": "x"}),
+                    make_zip("9.9.9", {"sub/../../evil.txt": "x"}), make_zip("9.9.9", {"settings/collections.json": "theirs"}),
+                    make_zip("9.9.9", {"Cache/x.json": "x"}), make_zip("9.9.9", {"C:/evil.txt": "x"}),
+                    make_zip("9.9.9", {"/evil.txt": "x", "../evil.txt": "x"}, prefix="")):
+            (home / "t.zip").write_bytes(bad)
+            self.assertRaisesRegex(ValueError, "not a ZIP file of Loghi-studio", update.check_zip, home / "t.zip", "9.9.9")
+            net["data"] = bad
+            net["release"] = release("9.9.9", bad)
+            U.status(fresh=True)
+            run("failed")
+            self.assertIn("Nothing was changed", U.job["error"])
+        net["data"], net["release"] = good, release("9.9.9", make_zip("9.9.9", {"index.html": "another file"}))
+        U.status(fresh=True)
+        run("failed")                                           # not the file the release named
+        net["release"] = release("9.9.9", good)
+        net["release"]["assets"][0]["browser_download_url"] = "https://elsewhere.example/loghi-studio-9.9.9.zip"
+        U.status(fresh=True)
+        run("failed")
+        self.assertIn("not at the place of the releases", U.job["error"])
+        self.assertEqual({n: now(n) for n in old}, old)         # after all of this the program is as it was
+        self.assertFalse(started)
+        self.assertFalse(list(prog.glob("*.new")) + list(prog.glob("brand_new.py")))
+        # the real thing: files replaced, the earlier ones in the backup, settings and training untouched
+        net["release"] = release("9.9.9", good)
+        U.status(fresh=True)
+        # a file that cannot be replaced half-way (in use): what was replaced before it is put back
+        real_put, puts = update.put, []
+
+        def stuck(src, dst):
+            puts.append(dst)
+            if len(puts) == 3:
+                raise PermissionError("in use")
+            real_put(src, dst)
+
+        update.put = stuck
+        try:
+            run("failed")
+        finally:
+            update.put = real_put
+        self.assertGreater(len(puts), 3)
+        self.assertIn("update.log", U.job["error"])
+        self.assertEqual({n: now(n) for n in old}, old)
+        self.assertFalse(list(prog.rglob("*.new")) + list(prog.glob("brand_new.py")))
+        run("restarting")
+        backup = Path(started.pop())
+        self.assertEqual(net["from"][-1], f"{update.DOWNLOADS}v9.9.9/loghi-studio-9.9.9.zip")
+        self.assertIn('VERSION = "9.9.9"', now("server.py"))
+        self.assertEqual((now("index.html"), now("brand_new.py"), now("lang/translations.json")), ("page 9.9.9", "x = 1", "{}"))
+        self.assertEqual((now("settings/collections.json"), now("training/lines.txt"), now("old_only.py")),
+                         ("mine", "mine too", "never part of a release"))
+        self.assertEqual(((backup / "server.py").read_text(), (backup / "update.py").read_text()), ('VERSION = "1.0.0"\n', "old update"))
+        m = json.loads((backup / update.MANIFEST).read_text(encoding="utf-8"))
+        self.assertEqual((m["from"], m["to"], m["added"], m["removed"], len(m["replaced"])), ("1.0.0", "9.9.9", ["brand_new.py"], [], 5))
+        self.assertFalse(list(prog.rglob("*.new")) + list((prog / "cache" / "update").glob("*.zip")))
+        self.assertFalse((prog / "cache" / "update" / "new").exists())
+        # the next version no longer has brand_new.py: it goes to the backup; a file that never was in a release stays
+        srv.VERSION = "9.9.9"
+        ten = make_zip("10.0.0", leave_out=("brand_new.py",))
+        net["data"], net["release"] = ten, release("10.0.0", ten)
+        self.assertEqual(U.status(fresh=True)["latest"], "10.0.0")
+        self.assertRaisesRegex(ValueError, "running already", U.start)       # the first one still waits for its restart
+        U.job["state"] = None                                   # in real life the server has started again by now
+        run("restarting")
+        backup = Path(started.pop())
+        m = json.loads((backup / update.MANIFEST).read_text(encoding="utf-8"))
+        self.assertEqual((m["removed"], m["added"]), (["brand_new.py"], []))
+        self.assertFalse((prog / "brand_new.py").exists())
+        self.assertEqual((now("index.html"), now("old_only.py")), ("page 10.0.0", "never part of a release"))
+        # the helper after the stop: the new version answers
+        calls = []
+        r = update.finish(prog, 1, backup, wait=0, start=lambda: calls.append("start"), stop=lambda: calls.append("stop"),
+                          version=lambda: "10.0.0", in_use=lambda: False)
+        self.assertEqual((r["ok"], r["runs"], calls, now("index.html")), (True, "10.0.0", ["start"], "page 10.0.0"))
+        srv.VERSION = "10.0.0"
+        res = U.status()["result"]
+        self.assertEqual((res["ok"], res["from"], res["to"]), (True, "9.9.9", "10.0.0"))
+        # the new version does not come up: the earlier files are put back and the earlier version is started
+        calls.clear()
+        r = update.finish(prog, 1, backup, wait=0, start=lambda: calls.append("start"), stop=lambda: calls.append("stop"),
+                          version=lambda: "9.9.9" if '"9.9.9"' in now("server.py") else None, in_use=lambda: False)
+        self.assertEqual((r["ok"], r["error"], r["runs"], calls), (False, "start", "9.9.9", ["start", "stop", "start"]))
+        self.assertEqual((now("index.html"), now("brand_new.py"), now("settings/collections.json")), ("page 9.9.9", "x = 1", "mine"))
+        self.assertFalse(U.status()["result"]["ok"])
+        # the server did not stop: nothing is started, and the earlier files are put back
+        (home / "ten.zip").write_bytes(ten)
+        backup = home / "backup-again"
+        update.install(home / "ten.zip", prog, backup, "9.9.9", "10.0.0", home / "staging", m["files"] + ["brand_new.py"])
+        self.assertEqual((now("index.html"), (prog / "brand_new.py").exists()), ("page 10.0.0", False))
+        calls.clear()
+        r = update.finish(prog, 1, backup, wait=0, start=lambda: calls.append("start"), stop=lambda: calls.append("stop"),
+                          version=lambda: "9.9.9", in_use=lambda: True)
+        self.assertEqual((r["ok"], r["error"], calls, now("index.html"), now("brand_new.py")), (False, "stop", [], "page 9.9.9", "x = 1"))
+        # the helper runs on its own, from the backup folder, without the other modules of Loghi-studio
+        text = (Path(server.HERE) / "update.py").read_text(encoding="utf-8")
+        own = {p.stem for p in Path(server.HERE).glob("*.py")}
+        import re
+        self.assertFalse(own & set(re.findall(r"^\s*(?:import|from) (\w+)", text, re.M)))
+        shutil.rmtree(home)
+        # through the server: nothing goes out without look; never from a working copy made with git; the page has the button
+        U2, asked = server.UPDATE, []
+        real = (U2.fetch, U2.here)
+        fake_here = Path(TMP.name) / "update_git"
+        (fake_here / ".git").mkdir(parents=True, exist_ok=True)
+        try:
+            U2.fetch = lambda url, version="", **k: asked.append(url) or json.dumps(release("99.0.0", b"x") if url == update.LATEST else {"info": {"version": "1.0"}}).encode()
+            U2.here = fake_here
+            code, st = self.call("/api/update")
+            self.assertEqual((code, st["current"], st["newer"], asked), (200, server.VERSION, False, []))
+            code, st = self.call("/api/update?look=1")
+            self.assertEqual((st["latest"], st["newer"], st["blocked"], st["can"]), ("99.0.0", True, "git", False))
+            self.assertEqual(asked[0], update.LATEST)
+            code, r = self.call("/api/update", "POST", {})
+            self.assertEqual(code, 400)
+            self.assertIn("git pull", r["error"])
+        finally:
+            U2.fetch, U2.here = real
+            shutil.rmtree(U2.dir, ignore_errors=True)
+        self.assertIn("python_end", self.call("/api/health?fresh=1")[1]["system"])
+        page = (server.HERE / "index.html").read_text(encoding="utf-8")
+        for piece in ('id="cu-go"', 'id="cu-look"', 'loadUpdate(updTo ? "" : "look")', "if (u && u.newer) said.push("):
+            self.assertIn(piece, page)
 
     def test_print_sheet_is_in_the_page(self):
         page = (server.HERE / "index.html").read_text(encoding="utf-8")
@@ -1917,7 +2279,8 @@ class ServerTest(unittest.TestCase):
             finally:
                 server.COLL.get("proef")["private"] = False
             self.assertEqual(len(json.loads(call("/api/collections", cookie=viewer)[1])), 1)
-            for path in ("/api/browse", "/api/queue", "/api/jobs", "/api/queue/books?c=proef", "/api/health"):
+            for path in ("/api/browse", "/api/queue", "/api/jobs", "/api/queue/books?c=proef", "/api/health", "/api/update",
+                         "/api/update?fresh=1"):
                 self.assertEqual(call(path, cookie=viewer)[0], 403, path)
             self.assertEqual(call("/api/lists", "POST", {"title": "x"}, cookie=viewer)[0], 403)
             self.assertEqual(call("/api/collections/proef", "DELETE", cookie=viewer)[0], 403)
@@ -1926,6 +2289,9 @@ class ServerTest(unittest.TestCase):
             admin = head["Set-Cookie"].split(";")[0]
             code, body, _ = call("/api/lists", "POST", {"title": "Servertest"}, cookie=admin)
             self.assertEqual(code, 201)
+            # a new version is never put in place through the browser on a server, not by the admin either
+            self.assertEqual(call("/api/update", "POST", {}, cookie=admin)[0], 403)
+            self.assertEqual(call("/api/update?fresh=1", cookie=admin)[0], 403)
             self.assertEqual(call(f"/api/lists/{json.loads(body)['id']}", "DELETE", cookie=admin)[0], 200)
             for path, method, data in (("/api/queue", "POST", {"collection": "proef", "books": ["vol1"]}),
                                        ("/api/collections", "POST", {"title": "x", "root": TMP.name}),

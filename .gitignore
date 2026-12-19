@@ -22,3 +22,5 @@ testset/runs/
 review/
 # books put next to compose.yml for server mode
 deploy/data/
+# big word list of the word beam search trial (43 MB; tools_testset_corpus.py makes it again)
+testset/wbs/corpus_B.txt

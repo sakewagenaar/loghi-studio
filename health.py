@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import readqueue
+import update
 
 IMAGES = (readqueue.IMG_LAYPA, readqueue.IMG_HTR, readqueue.IMG_TOOL)
 IMAGES_SIZE = 15e9          # bytes the three images take together (8.85 + 4.87 + 1.24 GB for 2.3.2)
@@ -80,15 +81,16 @@ class Health:
 
     # ------------------------------------------------------------ Pillow
     def install_pillow(self):
-        """Install Pillow with pip for the Python that runs Loghi-studio (it enlarges small scans before reading).
-        Gives {"version"}; a ValueError says in one sentence why it did not work and what to do instead."""
+        """Install Pillow with pip for the Python that runs Loghi-studio (it enlarges small scans before reading),
+        or bring it up to date when it is there. Gives {"version"}; a ValueError says in one sentence why it did
+        not work and what to do instead."""
         with self.lock:
             if self.installing:
                 raise ValueError("Pillow is being installed already.")
             self.installing = True
         try:
             try:
-                r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "pillow"],
+                r = subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--upgrade", "pillow"],
                                    capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL,
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except (OSError, subprocess.TimeoutExpired):
@@ -101,6 +103,10 @@ class Health:
                 if "No module named pip" in said:
                     raise ValueError("pip is not installed with this Python. Install pip, or install Pillow with the "
                                      "package manager of the computer, for example: sudo apt install python3-pil")
+                if re.search(r"WinError 5|Access is denied|Permission denied|Toegang geweigerd", said):
+                    raise ValueError("Pillow could not be replaced, probably because Loghi-studio has it in use. Stop "
+                                     "Loghi-studio, give this command in a command window and start Loghi-studio "
+                                     "again: python -m pip install --upgrade pillow")
                 raise ValueError("Installing Pillow did not work. Try it yourself in a command window: "
                                  "python -m pip install pillow")
             importlib.invalidate_caches()
@@ -146,7 +152,7 @@ class Health:
             d["for"].append(label)
         return {
             "system": {"os": sys.platform, "machine": platform.machine(), "python": sys.version.split()[0], "python_ok": sys.version_info >= (3, 10),
-                       "pillow": pillow},
+                       "python_end": update.python_end(), "pillow": pillow},
             "settings": {"dir": str(srv.SETTINGS_DIR), "writable": _writable(srv.SETTINGS_DIR),
                          "inside_program": _inside(srv.SETTINGS_DIR, srv.HERE)},
             "collections": dict(self._collections(cols), count=len(cols), missing=[c["title"] for c in cols if not c["exists"]]),
