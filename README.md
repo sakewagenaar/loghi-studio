@@ -12,7 +12,10 @@ Good to know:
 
 ![View: the scan next to the text that was read](docs/screenshots/view.png)
 
-A video of a minute and a half shows it at work, spoken in English:
+A tour of five minutes shows every part of the program, spoken in English, with English and Dutch
+subtitles: [Loghi-studio: a tour in five minutes](https://youtu.be/SSV0_vSq7M4) (on YouTube).
+
+A shorter video of a minute and a half shows it at work, spoken in English:
 [with English subtitles](docs/video/loghi-studio-demo-en.mp4) or
 [with Dutch subtitles](docs/video/loghi-studio-demo-nl.mp4). What is said, as text:
 [English](docs/video/loghi-studio-demo.en.srt), [Dutch](docs/video/loghi-studio-demo.nl.srt).
@@ -326,8 +329,8 @@ Backup: copy the folder `settings` now and then to another disk or a USB stick. 
 - The scan in the pictures is from the archive of the VOC at the Nationaal Archief (The Hague, 1.04.02);
   its text is from the GLOBALISE ground truth (doi:10.34894/IQ0YMT, CC-BY-SA-4.0). Because of that text
   the pictures in `docs/screenshots/` are under CC-BY-SA-4.0, not under the MIT licence.
-- The video in `docs/video/` shows pages of a court book of Het Bildt of 1611 to 1613, kept at Tresoar in
-  Leeuwarden (archive 13-07). The voice is the maker's own, copied by a computer (ElevenLabs). The video is
-  not under the MIT licence.
+- The video in `docs/video/` and the tour on YouTube show pages of court books of Het Bildt,
+  kept at Tresoar in Leeuwarden (archive 13-07). The voice is the maker's own, copied by a computer
+  (ElevenLabs). The videos are not under the MIT licence.
 - The faint map behind the page is the map of Friesland from the Schotanus atlas of 1718 (Rijksmuseum,
   RP-P-AO-2-12-1, public domain).
