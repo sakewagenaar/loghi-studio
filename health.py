@@ -136,7 +136,8 @@ class Health:
         except importlib.metadata.PackageNotFoundError:
             pillow = None
         cols = srv.COLL.public()
-        info = engine.info() if hasattr(engine, "info") else {"found": True, "running": engine.available() is None}
+        info = dict(engine.info()) if hasattr(engine, "info") else {"found": True, "running": engine.available() is None}
+        info["gpu"] = q.use_gpu() if info.get("running") else False
         images = [{"name": i, "size": engine.image_size(i) if info.get("running") and hasattr(engine, "image_size") else None}
                   for i in IMAGES]
         places = [("settings", srv.SETTINGS_DIR), ("cache", srv.CACHE_DIR)] + \

@@ -314,6 +314,20 @@ class DockerEngine:
             return "Docker is not running. Start it with: sudo systemctl start docker. The queue continues by itself."
         return "Docker is not running. Start Docker Desktop; the queue continues by itself."
 
+    def has_gpu(self):
+        """True when an NVIDIA GPU is present on the host and Docker has the nvidia runtime."""
+        if not shutil.which("nvidia-smi"):
+            return False
+        try:
+            r = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=10,
+                               stdin=subprocess.DEVNULL, creationflags=self.flags)
+            if r.returncode != 0 or not r.stdout.strip():
+                return False
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        rc, out = self._call("info", "--format", "{{json .Runtimes}}", timeout=15)
+        return rc == 0 and "nvidia" in out.lower()
+
     def info(self):
         """What the check of the installation needs to know of Docker: is it there, does it answer, and with how
         many processors and how much memory it may work."""
@@ -395,20 +409,24 @@ class DockerEngine:
                 self.kill(name)
 
 
-def pipeline(model, cpus, models_dir):
+def pipeline(model, cpus, models_dir, gpu=False):
     """The Loghi steps for one work folder: (step number, container suffix, image, docker options, command)."""
     mod = ["-v", f"{Path(models_dir).as_posix()}:/models"]
+    gpu_opts = MEM + (["--gpus", "all"] if gpu else []) + mod
+    device = "cuda" if gpu else "cpu"
+    htr_gpu = "0" if gpu else "-1"
+    batch_size = 64 if gpu else 32
     htr = (
         "find /work/tmp/imagesnippets -type f -name '*.png' > /work/tmp/lines.txt\n"
         "echo $(wc -l < /work/tmp/lines.txt) lines\n"
         "TF_USE_LEGACY_KERAS=0 LD_PRELOAD=/usr/lib/$(arch)-linux-gnu/libtcmalloc_minimal.so.4 "
-        f"python3 /src/loghi-htr/src/main.py --model /models/{model} --batch_size 32 "
+        f"python3 /src/loghi-htr/src/main.py --model /models/{model} --batch_size {batch_size} "
         "--inference_list /work/tmp/lines.txt --results_file /work/tmp/results.txt "
-        "--gpu -1 --output /work/tmp/output/ --beam_width 1")
+        f"--gpu {htr_gpu} --output /work/tmp/output/ --beam_width 1")
     return [
-        (1, "lines", IMG_LAYPA, MEM + mod,
+        (1, "lines", IMG_LAYPA, gpu_opts,
          ["python", "run.py", "-c", f"/models/{LINE_MODEL}/config.yaml", "-i", "/work", "-o", "/work", "--opts",
-          "MODEL.WEIGHTS", "", "TEST.WEIGHTS", f"/models/{LINE_MODEL}/model_best_mIoU.pth", "MODEL.DEVICE", "cpu"]),
+          "MODEL.WEIGHTS", "", "TEST.WEIGHTS", f"/models/{LINE_MODEL}/model_best_mIoU.pth", "MODEL.DEVICE", device]),
         (2, "baselines", IMG_TOOL, [],
          [f"{BIN}/MinionExtractBaselines", "-input_path_image", "/work", "-input_path_png", "/work/page/",
           "-input_path_page", "/work/page/", "-output_path_page", "/work/page/",
@@ -417,7 +435,7 @@ def pipeline(model, cpus, models_dir):
          [f"{BIN}/MinionCutFromImageBasedOnPageXMLNew", "-input_path", "/work", "-outputbase",
           "/work/tmp/imagesnippets/", "-tmpdir", "/work/tmp", "-output_type", "png", "-channels", "4",
           "-threads", str(cpus), NS]),
-        (4, "htr", IMG_HTR, MEM + mod, ["bash", "-c", htr]),
+        (4, "htr", IMG_HTR, gpu_opts, ["bash", "-c", htr]),
         (5, "merge", IMG_TOOL, mod,
          [f"{BIN}/MinionLoghiHTRMergePageXML", "-input_path", "/work/page", "-results_file",
           "/work/tmp/results.txt", "-config_file", f"/models/{model}/config.json",
@@ -448,7 +466,8 @@ class Queue:
         self.poll = 30              # seconds between checks while waiting for Docker or another run
         self.settle = 60            # another run must be absent this long (it has short gaps between its steps)
         self._clear = False         # True once no other Loghi run was seen for `settle` seconds
-        self._docker = (0.0, None)  # (when, what Docker said) for the queue page; asked at most every DOCKER_KEEP s
+        self._docker = (0.0, None)
+        self._gpu = None  # (when, what Docker said) for the queue page; asked at most every DOCKER_KEEP s
         default_models = srv.PROJECTS / "loghi" / "models"
         self.data = {"paused": False, "cpus": max(1, (os.cpu_count() or 4) * 5 // 8), "cpus_night": 0,
                      "chunk": 20, "models_dir": str(default_models) if default_models.is_dir() else "",
@@ -488,6 +507,11 @@ class Queue:
         last = self.data.get("last_model")
         return last if last in models else next((m for m in models if m.startswith("republic-recommended")),
                                                 models[0] if models else None)
+
+    def use_gpu(self):
+        if self._gpu is None:
+            self._gpu = bool(getattr(self.engine, "has_gpu", lambda: False)())
+        return self._gpu
 
     def docker_problem(self):
         """What Docker said the last time, asked again when that is more than DOCKER_KEEP seconds ago."""
@@ -820,7 +844,7 @@ class Queue:
             else:
                 shutil.copyfile(src, dst)
         failed_step = None
-        for num, suffix, image, opts, cmd in pipeline(it["model"], self.cpus_now(), self.data["models_dir"]):
+        for num, suffix, image, opts, cmd in pipeline(it["model"], self.cpus_now(), self.data["models_dir"], gpu=self.use_gpu()):
             if num == 4 and not any((work / "tmp" / "imagesnippets").rglob("*.png")):
                 break               # no lines at all on these scans: nothing to read
             self._gate(it)
