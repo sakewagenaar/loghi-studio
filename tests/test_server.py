@@ -96,6 +96,9 @@ class FakeEngine:
     images = None               # name -> size in bytes; None: all three are there
     pull_fails = None           # an image whose download fails
 
+    def has_gpu(self):
+        return getattr(self, "gpu", False)
+
     def info(self):
         if self.down:
             return {"found": True, "running": False}
@@ -1109,6 +1112,63 @@ class ServerTest(unittest.TestCase):
             auth.HASH_WAIT, auth.NAME_GAP = wait, gap
             srv.shutdown()
             srv.server_close()
+
+    def test_queue_gpu_and_cpu_fallback(self):
+        import subprocess
+        cpu_steps = dict((s[1], (s[3], s[4])) for s in readqueue.pipeline("m1", 2, "/models", gpu=False))
+        self.assertNotIn("--gpus", cpu_steps["lines"][0])
+        self.assertIn("cpu", cpu_steps["lines"][1])
+        self.assertIn("--gpu -1", cpu_steps["htr"][1][-1])
+        self.assertIn("--batch_size 32", cpu_steps["htr"][1][-1])
+
+        gpu_steps = dict((s[1], (s[3], s[4])) for s in readqueue.pipeline("m1", 2, "/models", gpu=True))
+        self.assertIn("--gpus", gpu_steps["lines"][0])
+        self.assertIn("--gpus", gpu_steps["htr"][0])
+        self.assertNotIn("--gpus", gpu_steps["cut"][0])
+        self.assertIn("cuda", gpu_steps["lines"][1])
+        self.assertIn("--gpu 0", gpu_steps["htr"][1][-1])
+        self.assertIn("--batch_size 64", gpu_steps["htr"][1][-1])
+
+        Q, E = self.queue_setup(), self.engine
+        self.make_book("qgpu", 1)
+        seen_opts = {}
+        run = E.run
+
+        def spy(name, image, opts, cmd, work, cpus, log):
+            seen_opts[name.rsplit("-", 1)[1]] = (list(opts), list(cmd))
+            return run(name, image, opts, cmd, work, cpus, log)
+
+        E.run = spy
+        E.gpu = True
+        Q._gpu = None
+        try:
+            self.call("/api/queue", "POST", {"collection": "proef", "books": ["qgpu"], "model": "m1"})
+            Q.run_pending()
+            self.assertIn("--gpus", seen_opts["lines"][0])
+            self.assertIn("cuda", seen_opts["lines"][1])
+            self.assertIn("--gpu 0", seen_opts["htr"][1][-1])
+            self.assertIn("--batch_size 64", seen_opts["htr"][1][-1])
+        finally:
+            E.run = run
+            E.gpu = False
+            Q._gpu = None
+            self.drop_book("qgpu")
+
+        d = readqueue.DockerEngine()
+        which, srun, call = readqueue.shutil.which, readqueue.subprocess.run, d._call
+        try:
+            readqueue.shutil.which = lambda name: None
+            self.assertFalse(d.has_gpu())
+
+            readqueue.shutil.which = lambda name: "/usr/bin/nvidia-smi"
+            readqueue.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "GPU 0: NVIDIA RTX\n", "")
+            d._call = lambda *a, **k: (0, '{"nvidia":{"path":"nvidia-container-runtime"},"runc":{}}')
+            self.assertTrue(d.has_gpu())
+
+            d._call = lambda *a, **k: (0, '{"runc":{}}')
+            self.assertFalse(d.has_gpu())
+        finally:
+            readqueue.shutil.which, readqueue.subprocess.run, d._call = which, srun, call
 
     def test_check_of_the_installation(self):
         import health
