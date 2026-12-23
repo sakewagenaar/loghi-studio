@@ -1115,7 +1115,7 @@ class Handler(BaseHTTPRequestHandler):
                     job = BOOKS.add_tresoar(d.get("collection"), d.get("access"), d.get("inv"), d.get("book"),
                                             d.get("size", 2000), read)
                 else:
-                    job = BOOKS.add_folder(d.get("collection"), d.get("book"), d.get("path"), read)
+                    job = BOOKS.add_folder(d.get("collection"), d.get("book"), d.get("path"), read, bool(d.get("import_page")))
                 return self.send_json(job, 201)
             if path == "/api/queue" and method == "POST":
                 d = self.read_body()

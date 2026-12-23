@@ -26,8 +26,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+import readqueue
 
 MIN_FREE_GB = 25            # stop before the disk is full; the setting in the tab Queue (readqueue) counts
 NAMES_FILE = ".loghi-studio-names.json"
@@ -172,7 +175,7 @@ class Jobs:
         self.wake.set()
         return dict(job)
 
-    def add_folder(self, cid, book, path, read_model=None):
+    def add_folder(self, cid, book, path, read_model=None, import_page=False):
         src = Path(path or "")
         if not path or not src.is_dir():
             raise ValueError(f"This folder does not exist: {path}")
@@ -182,11 +185,14 @@ class Jobs:
         dest, _ = self._check_new(cid, book, "folder", str(src))
         if dest.resolve() == src.resolve():
             raise ValueError("This folder already is a book in this collection.")
-        need = sum(e.stat().st_size for e in files) / 1e9
+        need_bytes = sum(e.stat().st_size for e in files)
+        if import_page and (src / "page").is_dir():
+            need_bytes += sum(e.stat().st_size for e in os.scandir(src / "page") if e.is_file() and e.name.lower().endswith(".xml"))
+        need = need_bytes / 1e9
         free = shutil.disk_usage(dest.parent).free / 1e9
         if free - need < self.min_free_gb:
             raise ValueError(f"Not enough disk space: {need:.1f} GB needed, {free:.0f} GB free ({self.min_free_gb} GB must stay free).")
-        return self._new("folder", cid, book, source=str(src), total=len(files), read_model=read_model)
+        return self._new("folder", cid, book, source=str(src), total=len(files), read_model=read_model, import_page=bool(import_page))
 
     def add_tresoar(self, cid, access, inv, book=None, size=2000, read_model=None):
         if not isinstance(access, str) or not re.fullmatch(r"\d{1,3}(-\d{1,3}[a-z]?)?", access.strip()):
@@ -251,7 +257,47 @@ class Jobs:
                 shutil.copyfile(src / name, tmp)
                 os.replace(tmp, target)
             self._set(job, done=i + 1, message=f"Copying: {i + 1} of {len(files)} scans.")
+        imported = 0
+        page_src = src / "page"
+        if job.get("import_page") and page_src.is_dir():
+            (dest / "page").mkdir(exist_ok=True)
+            (dest / "txt").mkdir(exist_ok=True)
+            good_stems = []
+            for old_name, new_name in names.items():
+                old_stem = old_name.rsplit(".", 1)[0]
+                new_stem = new_name.rsplit(".", 1)[0]
+                xml = next((page_src / f"{old_stem}{ext}" for ext in (".xml", ".XML") if (page_src / f"{old_stem}{ext}").is_file()), None)
+                if xml is None:
+                    continue
+                try:
+                    lines, read, text = readqueue.page_lines(xml)
+                except (OSError, ET.ParseError):
+                    continue
+                if lines and not read:
+                    continue
+                xml_dst = dest / "page" / f"{new_stem}.xml"
+                tmp_xml = xml_dst.with_suffix(".xml.part")
+                shutil.copyfile(xml, tmp_xml)
+                os.replace(tmp_xml, xml_dst)
+                txt_dst = dest / "txt" / f"{new_stem}.txt"
+                tmp_txt = txt_dst.with_suffix(".txt.part")
+                tmp_txt.write_text(text, encoding="utf-8")
+                os.replace(tmp_txt, txt_dst)
+                good_stems.append(new_stem)
+            imported = len(good_stems)
+            if good_stems:
+                q = getattr(self.srv, "QUEUE", None)
+                model = job.get("read_model") or (q.default_model(q.models()) if q else None) or "imported"
+                marker = readqueue.read_marker(dest)
+                marker.setdefault("models", {}).update({s: model for s in good_stems})
+                readqueue.write_marker(dest, marker)
+                st = readqueue.scan_state(dest)
+                if not st["todo"] and not st["skipped"]:
+                    (dest / "txt" / ".done").touch()
+                    job["_all_done"] = True
         msg = f"Done: {len(files)} scans copied."
+        if imported:
+            msg += f" {imported} transcription{'s' if imported != 1 else ''} copied from page/."
         if renamed:
             msg += (f" {len(renamed)} got a name without spaces or brackets in the copy; the old names are in "
                     f"{NAMES_FILE} in the book folder.")
@@ -358,7 +404,12 @@ class Jobs:
             dest = self._book_dir(job["collection"], job["book"])
             msg = self._run_folder(job, dest) if job["kind"] == "folder" else self._run_tresoar(job, dest)
             self.srv._vol_cache.pop(job["collection"], None)
-            if job.get("read_model"):
+            all_done = bool(job.pop("_all_done", False))
+            if all_done:
+                msg += " The book is now ready (state: done)."
+                if getattr(self.srv, "NAMES", None) is not None:
+                    self.srv.NAMES.trigger()
+            elif job.get("read_model"):
                 try:
                     self.srv.QUEUE.add(job["collection"], job["book"], job["read_model"])
                     msg += " The book is now in the reading queue."
