@@ -551,6 +551,41 @@ class ServerTest(unittest.TestCase):
         shutil.rmtree(self.root / "uit_map")
         server._vol_cache.clear()
 
+    def test_add_book_with_existing_page_transcriptions(self):
+        import shutil
+        B = server.BOOKS
+        B.min_free_gb = 0
+        src = Path(TMP.name) / "bron_met_page"
+        (src / "page").mkdir(parents=True, exist_ok=True)
+        (src / "scan (1).jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        (src / "000002.jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        (src / "page" / "scan (1).xml").write_text(page_xml("scan (1)", "Eerste regel"), encoding="utf-8")
+        (src / "page" / "000002.xml").write_text(page_xml("000002", "Tweede regel"), encoding="utf-8")
+        try:
+            code, job = self.call("/api/books", "POST", {
+                "collection": "proef", "kind": "folder", "book": "met_tekst", "path": str(src), "import_page": True
+            })
+            self.assertEqual(code, 201)
+            B.run_pending()
+            done = self.call("/api/jobs")[1][0]
+            self.assertEqual(done["state"], "done")
+            self.assertIn("2 transcriptions copied from page/", done["message"])
+            self.assertIn("state: done", done["message"])
+            dest = self.root / "met_tekst"
+            self.assertTrue((dest / "txt" / ".done").exists())
+            self.assertEqual((dest / "txt" / "scan_1.txt").read_text(encoding="utf-8"), "Eerste regel\n")
+            self.assertEqual((dest / "txt" / "000002.txt").read_text(encoding="utf-8"), "Tweede regel\n")
+            self.assertTrue((dest / "page" / "scan_1.xml").exists())
+            self.assertEqual(readqueue.scan_state(dest)["todo"], [])
+            vols = {v["name"]: v for v in self.call("/api/volumes?c=proef")[1]}
+            self.assertEqual((vols["met_tekst"]["state"], vols["met_tekst"]["txt"], vols["met_tekst"]["done"]), ("done", 2, True))
+            _, res = self.call("/api/search?c=proef&q=Tweede&mode=loose")
+            self.assertEqual(res["total"], 1)
+        finally:
+            shutil.rmtree(self.root / "met_tekst", ignore_errors=True)
+            server._vol_cache.clear()
+            server._indexes.pop("proef", None)
+
     def test_add_book_from_tresoar(self):
         import books
         B = server.BOOKS
