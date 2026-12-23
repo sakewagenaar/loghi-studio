@@ -415,11 +415,12 @@ def pipeline(model, cpus, models_dir, gpu=False):
     gpu_opts = MEM + (["--gpus", "all"] if gpu else []) + mod
     device = "cuda" if gpu else "cpu"
     htr_gpu = "0" if gpu else "-1"
-    batch_size = 64 if gpu else 32
+    batch_size = 32
     htr = (
         "find /work/tmp/imagesnippets -type f -name '*.png' > /work/tmp/lines.txt\n"
         "echo $(wc -l < /work/tmp/lines.txt) lines\n"
-        "TF_USE_LEGACY_KERAS=0 LD_PRELOAD=/usr/lib/$(arch)-linux-gnu/libtcmalloc_minimal.so.4 "
+        "TF_USE_LEGACY_KERAS=0 TF_FORCE_GPU_ALLOW_GROWTH=true TF_GPU_ALLOCATOR=cuda_malloc_async "
+        "LD_PRELOAD=/usr/lib/$(arch)-linux-gnu/libtcmalloc_minimal.so.4 "
         f"python3 /src/loghi-htr/src/main.py --model /models/{model} --batch_size {batch_size} "
         "--inference_list /work/tmp/lines.txt --results_file /work/tmp/results.txt "
         f"--gpu {htr_gpu} --output /work/tmp/output/ --beam_width 1")
