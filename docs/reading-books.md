@@ -55,11 +55,22 @@ On small writing Loghi finds many more lines when the scans are enlarged first. 
 | Folder with the Loghi models | See [The models](installing-loghi.md#3-the-models). |
 
 ## Reading on a graphics card (experimental)
-> [!WARNING]
-> The maker has no NVIDIA card. This part was tried with a pretended card only, not on a computer that has one. That is
-> why it is off until you switch it on.
+> [!NOTE]
+> This was tried on one computer so far, and nobody has tried it on Windows yet. That is why it is off until you switch it
+> on.
 
-Finding and reading the lines should be much faster on a card. To try it:
+Finding and reading the lines can run on an NVIDIA card. sakewagenaar tried it on a Linux laptop with an RTX 5070 of 8 GB
+([the report](https://github.com/stiensnet-beep/loghi-studio/pull/2#issuecomment-8039867450)):
+
+| 417 scans of 2000 x 1382 dots, enlarged twice | Time | A scan |
+|---|---|---|
+| On the processor | 38 minutes | 5.5 seconds |
+| On the card | 14 minutes | 2.0 seconds |
+
+The text was as good, with only very small differences. Scans of 4713 x 3672 dots gave no trouble with the memory of the
+card either.
+
+To try it yourself:
 
 1. Prepare the computer.
    - Windows: the newest driver from NVIDIA, `wsl --update`, and Docker Desktop with the WSL 2 backend

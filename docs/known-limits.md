@@ -10,8 +10,8 @@
 ## Reading books
 - The queue expects the Loghi images of version 2.3.2, and scans as JPG.
 - Reading does not work on a Mac with an M processor.
-- Reading on an NVIDIA graphics card is experimental, and off by default
-  ([more](reading-books.md#reading-on-a-graphics-card-experimental)).
+- Reading on an NVIDIA graphics card is experimental, and off by default. It was tried on one card, under Linux; not on
+  Windows yet ([more](reading-books.md#reading-on-a-graphics-card-experimental)).
 - Several copies on one computer leave each other's Docker containers alone (each names them after its own settings folder),
   but they do not share the processor and the memory wisely. Let one copy read at a time.
 

@@ -24,7 +24,7 @@ body:
     attributes:
       label: Version of Loghi-studio
       description: It is at the bottom of every page of Loghi-studio.
-      placeholder: "1.4.0"
+      placeholder: "1.4.1"
     validations:
       required: true
   - type: dropdown

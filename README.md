@@ -57,7 +57,8 @@ models: [Installing Loghi, step by step](docs/installing-loghi.md). The tab Chec
 | Mac, Apple silicon | Yes; only the automatic tests have run | No |
 
 Reading runs on the processor. Reading on an NVIDIA card is
-[experimental](docs/reading-books.md#reading-on-a-graphics-card-experimental) and off by default.
+[experimental](docs/reading-books.md#reading-on-a-graphics-card-experimental) and off by default; on the one laptop where it was
+tried it was 2.7 times as fast.
 
 <a id="books-that-loghi-has-read-before"></a>
 

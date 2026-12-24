@@ -29,8 +29,8 @@ model gave 130 snippets of a line when enlarged twice against 43 at scan size, w
 line finder took four times as long (trial of 30 Nov 2026). So "enlarge": 1 reads a book again at the size of
 its scans, and "enlarge": "auto" chooses 1 or 2 from the size of the scans (suggest_enlarge).
 
-Graphics card (experimental, not tested on a real card yet): finding the lines and reading them can run on an NVIDIA
-card. The setting "gpu" is "off" (the default: no container is ever started with the card) or "auto" (use the card
+Graphics card (experimental; tried by sakewagenaar on an RTX 5070 Laptop with 8 GB under Linux, not on Windows yet):
+finding the lines and reading them can run on an NVIDIA card. The setting "gpu" is "off" (the default: no container is ever started with the card) or "auto" (use the card
 when a Loghi container can reach it, which is tried first). A step that fails on the card is done
 again with the processor, so a card that is too small or a driver that fails never costs a scan; a step that
 failed on the card GPU_TRIES chunks in a row stays on the processor until the card is checked again.

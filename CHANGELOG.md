@@ -3,9 +3,14 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
-## Not released yet
-Documentation only; the program is the same.
+## 1.4.1 (24 Dec 2026)
+Reading on an NVIDIA graphics card has been tried on a real card, and it works. The documentation is new. Apart from the
+texts the program is the same as 1.4.0.
 
+- The words "not tested" are gone from the choice of the graphics card, the tab Check and the documentation. sakewagenaar
+  tried it on a Linux laptop with an RTX 5070 of 8 GB (pull request 2): 417 scans took 14 minutes instead of 38, the text
+  was as good, and the memory of the card was enough. Thank you! It stays experimental and off by default, because
+  nobody has tried it on Windows or on another card yet.
 - The README is short now. The details moved to pages of their own in `docs`, with new pages for troubleshooting, the
   keyboard keys and the known limits. Links to the old places in the README still work.
 - New: forms for a bug report, a trial report and a feature request, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`

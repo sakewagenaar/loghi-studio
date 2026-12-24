@@ -4083,21 +4083,21 @@
   "nl": "Uit: alleen de processor (standaard)",
   "fy": "Ut: allinnich de prosessor (standert)"
  },
- "On: use an NVIDIA card (experimental, not tested)": {
-  "nl": "Aan: een NVIDIA-kaart gebruiken (proef, niet getest)",
-  "fy": "Oan: in NVIDIA-kaart brûke (proef, net test)"
+ "On: use an NVIDIA card (experimental)": {
+  "nl": "Aan: een NVIDIA-kaart gebruiken (proef)",
+  "fy": "Oan: in NVIDIA-kaart brûke (proef)"
  },
- "Experimental: reading on a graphics card has not been tested yet on a computer that has one. That is why it is off. If you try it, compare the text of a few scans with what the processor makes of them. Only for NVIDIA cards.": {
-  "nl": "Proef: lezen op een grafische kaart is nog niet getest op een computer die er een heeft. Daarom staat het uit. Als je het probeert, vergelijk dan de tekst van een paar scans met wat de processor ervan maakt. Alleen voor kaarten van NVIDIA.",
-  "fy": "Proef: lêzen op in grafyske kaart is noch net test op in kompjûter dy't ien hat. Dêrom stiet it út. As jo it besykje, ferlykje dan de tekst fan in pear scans mei wat de prosessor derfan makket. Allinnich foar kaarten fan NVIDIA."
+ "Experimental: reading on a graphics card was tried on one computer so far, a Linux laptop with an RTX 5070 of 8 GB. It was 2.7 times as fast there, and the text was as good. Nobody has tried it on Windows yet; that is why it is off. If you switch it on, compare the text of a few scans with what the processor makes of them. Only for NVIDIA cards.": {
+  "nl": "Proef: lezen op een grafische kaart is tot nu toe op één computer geprobeerd, een Linux-laptop met een RTX 5070 van 8 GB. Het ging daar 2,7 keer zo snel en de tekst was even goed. Op Windows heeft nog niemand het geprobeerd; daarom staat het uit. Als je het aanzet, vergelijk dan de tekst van een paar scans met wat de processor ervan maakt. Alleen voor kaarten van NVIDIA.",
+  "fy": "Proef: lêzen op in grafyske kaart is oant no ta op ien kompjûter besocht, in Linux-laptop mei in RTX 5070 fan 8 GB. It gie dêr 2,7 kear sa fluch en de tekst wie like goed. Op Windows hat noch nimmen it besocht; dêrom stiet it út. As jo it oansette, ferlykje dan de tekst fan in pear scans mei wat de prosessor derfan makket. Allinnich foar kaarten fan NVIDIA."
  },
- "The card is not used. Reading on a graphics card is experimental and has not been tested on a real card yet. To try it, switch it on in the tab Queue, under Settings.": {
-  "nl": "De kaart wordt niet gebruikt. Lezen op een grafische kaart is een proef en nog niet getest op een echte kaart. Wil je het proberen, zet het dan aan in het tabblad Wachtrij, onder Instellingen.",
-  "fy": "De kaart wurdt net brûkt. Lêzen op in grafyske kaart is in proef en noch net test op in echte kaart. Wolle jo it besykje, set it dan oan yn it ljepblêd Wachtrige, ûnder Ynstellings."
+ "The card is not used. Reading on a graphics card is experimental: it was tried on one card so far, an RTX 5070 with 8 GB on Linux, and it worked well there. To try it, switch it on in the tab Queue, under Settings.": {
+  "nl": "De kaart wordt niet gebruikt. Lezen op een grafische kaart is een proef: het is tot nu toe op één kaart geprobeerd, een RTX 5070 met 8 GB op Linux, en daar ging het goed. Wil je het proberen, zet het dan aan in het tabblad Wachtrij, onder Instellingen.",
+  "fy": "De kaart wurdt net brûkt. Lêzen op in grafyske kaart is in proef: it is oant no ta op ien kaart besocht, in RTX 5070 mei 8 GB op Linux, en dêr gie it goed. Wolle jo it besykje, set it dan oan yn it ljepblêd Wachtrige, ûnder Ynstellings."
  },
- "Loghi uses it for finding and reading the lines. This is experimental and has not been tested on a real card yet: compare the text of a few scans with what the processor makes of them.": {
-  "nl": "Loghi gebruikt die voor het vinden en lezen van de regels. Dit is een proef en nog niet getest op een echte kaart: vergelijk de tekst van een paar scans met wat de processor ervan maakt.",
-  "fy": "Loghi brûkt dy foar it finen en lêzen fan de rigels. Dit is in proef en noch net test op in echte kaart: ferlykje de tekst fan in pear scans mei wat de prosessor derfan makket."
+ "Loghi uses it for finding and reading the lines. This is experimental: it was tried on one card so far, an RTX 5070 with 8 GB on Linux, and it worked well there. Compare the text of a few scans with what the processor makes of them.": {
+  "nl": "Loghi gebruikt die voor het vinden en lezen van de regels. Dit is een proef: het is tot nu toe op één kaart geprobeerd, een RTX 5070 met 8 GB op Linux, en daar ging het goed. Vergelijk de tekst van een paar scans met wat de processor ervan maakt.",
+  "fy": "Loghi brûkt dy foar it finen en lêzen fan de rigels. Dit is in proef: it is oant no ta op ien kaart besocht, in RTX 5070 mei 8 GB op Linux, en dêr gie it goed. Ferlykje de tekst fan in pear scans mei wat de prosessor derfan makket."
  },
  "no tokenizer.json or charlist.txt": {
   "nl": "geen tokenizer.json of charlist.txt",
