@@ -4,7 +4,7 @@
 - Windows 11 with Python 3.14 and Docker Desktop: made and used there.
 - Linux: by the maker in a container only (server mode, and reading three scans as a user without root rights). A user tried
   an earlier version on Ubuntu 24.04 with Python 3.12 ([issue 1](https://github.com/stiensnet-beep/loghi-studio/issues/1)).
-- macOS: only the automatic tests have run there.
+- macOS: only the automatic tests have run there. They are listed apart on GitHub, because GitHub often has no Mac free for them.
 - The automatic tests run on Windows, Linux and macOS with Python 3.10 and 3.14.
 
 ## Reading books

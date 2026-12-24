@@ -1,4 +1,4 @@
-# The tests on Windows, Linux and macOS with the oldest and newest Python that Loghi-studio supports.
+# The tests on Windows and Linux (macOS: tests-macos.yml) with the oldest and newest Python that Loghi-studio supports.
 # Only in the public repository (the working copy of the maker runs them by hand).
 name: tests
 # A change of the documentation alone is checked by docs.yml.
@@ -16,12 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.14"]
         pillow: [with, without]
-        exclude:
-          - os: macos-latest
-            pillow: without
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

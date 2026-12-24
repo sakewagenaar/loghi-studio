@@ -1,6 +1,6 @@
 # Loghi-studio
 
-[![Tests](https://github.com/stiensnet-beep/loghi-studio/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/stiensnet-beep/loghi-studio/actions/workflows/tests.yml)
+[![Tests on Windows and Linux](https://github.com/stiensnet-beep/loghi-studio/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/stiensnet-beep/loghi-studio/actions/workflows/tests.yml)
 [![Latest release](https://img.shields.io/github/v/release/stiensnet-beep/loghi-studio?label=release)](https://github.com/stiensnet-beep/loghi-studio/releases/latest)
 [![Python 3.10 or newer](https://img.shields.io/badge/python-3.10%2B-blue)](docs/getting-started.md)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)

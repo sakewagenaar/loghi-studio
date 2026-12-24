@@ -1,0 +1,32 @@
+# The tests on macOS, apart from the others: GitHub often has no Mac free, and then the job is cancelled before it
+# starts. That says nothing about the program. Run it again later (Actions, Re-run failed jobs).
+name: tests on macOS
+# A change of the documentation alone is checked by docs.yml.
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "CITATION.cff"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "CITATION.cff"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    if: github.repository == 'stiensnet-beep/loghi-studio'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+        python: ["3.10", "3.14"]
+        pillow: [with]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: matrix.pillow == 'with'
+        run: python -m pip install pillow
+      - run: python -W ignore -m unittest tests.test_server -v
+        env:
+          PYTHONIOENCODING: utf-8
