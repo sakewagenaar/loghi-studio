@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in Loghi-studio does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling. English and Dutch are both fine. The page [Troubleshooting](https://github.com/stiensnet-beep/loghi-studio/blob/main/docs/troubleshooting.md) may have the answer already.
+
+        Do not add scans or text that you may not share, and report a security problem [privately](https://github.com/stiensnet-beep/loghi-studio/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: What did you do, what did you expect, and what happened instead? Copy the text of a message when there is one.
+      placeholder: |
+        1. I opened the tab ...
+        2. I chose ...
+        3. I expected ..., but ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Loghi-studio
+      description: It is at the bottom of every page of Loghi-studio.
+      placeholder: "1.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows
+        - Linux
+        - Mac with an M processor (Apple silicon)
+        - Mac with an Intel processor
+        - Server mode
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part is it about?
+      multiple: true
+      options:
+        - Starting, stopping or updating
+        - View
+        - Correct
+        - Search
+        - Name finder
+        - Add
+        - Queue (reading books with Loghi)
+        - Collections
+        - Check
+        - Accounts and login (server mode)
+        - Documentation
+        - Something else
+    validations:
+      required: true
+  - type: checkboxes
+    id: accessibility
+    attributes:
+      label: Accessibility
+      options:
+        - label: This is about using Loghi-studio with a keyboard, a screen reader, enlarged text or high contrast
+  - type: textarea
+    id: check
+    attributes:
+      label: What does the tab Check say?
+      description: Above all for problems with reading books. Copy the lines; take out what you do not want to share, such as names of folders.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "For a problem with starting: `cache/server.err`. For a problem with reading a book: the last lines of the file of that book in `cache/logs/`."
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: For example the browser, the screen reader, the version of Python or Docker, or a picture.

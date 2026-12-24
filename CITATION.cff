@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Loghi-studio in your research, please cite it as below. Please cite Loghi itself too."
+type: software
+title: "Loghi-studio"
+abstract: "A local web application around Loghi handwritten text recognition: scans next to the text, search, a name finder and a screen for checking lines. Built for keyboard and screen reader."
+authors:
+  - family-names: "Dijkstra"
+    given-names: "Johan"
+version: 1.4.0
+date-released: 2026-12-24
+license: MIT
+url: "https://github.com/stiensnet-beep/loghi-studio"
+repository-code: "https://github.com/stiensnet-beep/loghi-studio"
+keywords:
+  - handwritten text recognition
+  - Loghi
+  - PageXML
+  - archives
+  - genealogy
+  - accessibility

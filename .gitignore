@@ -1,5 +1,5 @@
 # local settings, caches and logs. Also the lines checked by people: they can hold text of scans that may
-# not be shared. For a copy of them in a private repository of your own, see the README (Structure).
+# not be shared. For a copy of them in a private repository of your own, see docs/correcting.md.
 settings/
 instellingen/
 cache/

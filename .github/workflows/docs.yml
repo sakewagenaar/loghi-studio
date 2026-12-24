@@ -1,0 +1,12 @@
+# Links in the documentation that lead nowhere, and a version that was left behind. Takes a few seconds.
+name: docs
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docs:
+    if: github.repository == 'stiensnet-beep/loghi-studio'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest tests.test_docs -v

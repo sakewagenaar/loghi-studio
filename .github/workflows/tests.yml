@@ -1,7 +1,15 @@
 # The tests on Windows, Linux and macOS with the oldest and newest Python that Loghi-studio supports.
 # Only in the public repository (the working copy of the maker runs them by hand).
 name: tests
-on: [push, pull_request]
+# A change of the documentation alone is checked by docs.yml.
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "CITATION.cff"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**", "CITATION.cff"]
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   tests:
     if: github.repository == 'stiensnet-beep/loghi-studio'

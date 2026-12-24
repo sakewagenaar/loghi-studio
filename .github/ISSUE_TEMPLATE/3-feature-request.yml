@@ -1,0 +1,29 @@
+name: Feature request
+description: An idea for something that Loghi-studio should do, or do better
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: English and Dutch are both fine.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What do you want to be able to do?
+      description: Tell about your work with the books rather than about a button; then we can look for the best form together.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+  - type: textarea
+    id: idea
+    attributes:
+      label: Do you have an idea of how it should work?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping
+      options:
+        - label: I can help to build it
+        - label: I can try it out when it is there

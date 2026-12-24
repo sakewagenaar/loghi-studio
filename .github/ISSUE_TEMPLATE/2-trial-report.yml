@@ -1,0 +1,74 @@
+name: Trial report
+description: I tried Loghi-studio, and this is how it went (also when it simply worked)
+title: "Trial: "
+labels: ["trial report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! Loghi-studio was made on one computer, so every report from another one helps. English and Dutch are both fine, and only the first questions have to be answered.
+
+        Do not add scans or text that you may not share.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Loghi-studio
+      description: It is at the bottom of every page of Loghi-studio.
+      placeholder: "1.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows
+        - Linux
+        - Mac with an M processor (Apple silicon)
+        - Mac with an Intel processor
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How did it go?
+      description: What did you try, what worked, and what did not?
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: Details of the computer
+      description: The version of the system and of Python, and the memory.
+      placeholder: "Ubuntu 24.04, Python 3.12, 32 GB"
+  - type: dropdown
+    id: reading
+    attributes:
+      label: Did you read books with Loghi?
+      options:
+        - "No"
+        - Yes, on the processor
+        - Yes, on an NVIDIA card
+        - I tried, but it did not work
+        - No, I used books that Loghi had read before
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card
+      description: Only if you tried reading on a card. Which card, and with how much memory?
+      placeholder: "RTX 5070 Laptop, 8 GB"
+  - type: textarea
+    id: quality
+    attributes:
+      label: The card compared with the processor
+      description: Only if you tried reading on a card. Was the text as good, and how much faster was it?
+  - type: input
+    id: model
+    attributes:
+      label: Reading model and kind of books
+      placeholder: "republic-recommended, Dutch court books of about 1700"
+  - type: textarea
+    id: wishes
+    attributes:
+      label: What did you miss?

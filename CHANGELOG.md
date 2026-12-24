@@ -3,6 +3,15 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
+## Not released yet
+Documentation only; the program is the same.
+
+- The README is short now. The details moved to pages of their own in `docs`, with new pages for troubleshooting, the
+  keyboard keys and the known limits. Links to the old places in the README still work.
+- New: forms for a bug report, a trial report and a feature request, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`
+  and `CITATION.cff`.
+- A small test looks for links in the documentation that lead nowhere.
+
 ## 1.4.0 (24 Dec 2026)
 Books and models that were there before Loghi-studio are easier to use. All of it comes from sakewagenaar, who tried
 Loghi-studio on Ubuntu with books read by Loghi itself (issue 1 and pull request 3). Thank you!
