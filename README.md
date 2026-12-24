@@ -4,7 +4,7 @@ A local web application around [Loghi](https://github.com/knaw-huc/loghi), the h
 recognition software of the KNAW Humanities Cluster. It was made for 17th-century Frisian court,
 orphan and recess books, and it is built to be fully usable with a keyboard and a screen reader.
 
-Status: version 1.3 (24 December 2026). The interface is in English, Dutch and Frisian.
+Status: version 1.4 (24 December 2026). The interface is in English, Dutch and Frisian.
 
 Good to know:
 - It is not a product of, and not connected with, the KNAW Humanities Cluster, the makers of Loghi.
@@ -98,7 +98,8 @@ model as a zip file.
   `model_best_mIoU.pth`.
   [baseline2.zip](https://surfdrive.surf.nl/public.php/dav/files/YA8HJuukIUKznSP/laypa/general/baseline2?accept=zip)
   (0.46 GB). Licence: MIT, Stefan Klut (file `LICENSE` in the folder).
-- At least one reading model: a folder holding `config.json`, `charlist.txt` and `model.keras`. Two that fit,
+- At least one reading model: a folder holding `config.json`, `model.keras` and `tokenizer.json` (or `charlist.txt`,
+  the older form of the list of characters, which Loghi turns into a `tokenizer.json` by itself). Two that fit,
   both MIT, Rutger van Koert (file `LICENSE` in the folder):
   - [republic-recommended-batch-8-2024-06-16.zip](https://surfdrive.surf.nl/public.php/dav/files/YA8HJuukIUKznSP/loghi-htr/republic-recommended-batch-8-2024-06-16?accept=zip)
     (0.12 GB): Dutch handwriting of the 17th century and Dutch print of the 18th century.
@@ -108,10 +109,12 @@ model as a zip file.
   renamed. Check that the files are directly in `C:\loghi\models\baseline2\` and not one folder deeper
   (`baseline2\baseline2\`), which is what "Extract all" of Windows makes.
 - The name of a model folder may hold letters, digits, `_`, `-` and `.`; no spaces.
+- Do you have models somewhere else already? They do not have to be copied: make a link in the models folder to the
+  folder of the model. Windows, in a command window: `mklink /J C:\loghi\models\mymodel D:\elsewhere\mymodel`.
+  Linux: `ln -s /elsewhere/mymodel /home/me/loghi/models/mymodel`. The name of the link is the name of the model.
 - Not usable as they are on SURFdrive: `generic-2023-02-15` (the suggestion in the README of Loghi),
-  `float32-generic-2023-02-15` and `republic-2023-01-02-base-generic_new14-2022-12-20` have no `config.json`,
-  and `mibudera-fcr500-2025-07-22-augmented-valcer-0.0379` has no `charlist.txt`. Loghi-studio does not list
-  them. The folder `loghi-legacy` holds models for Loghi 2.2.15 and older.
+  `float32-generic-2023-02-15` and `republic-2023-01-02-base-generic_new14-2022-12-20` have no `config.json`.
+  Loghi-studio does not list them. The folder `loghi-legacy` holds models for Loghi 2.2.15 and older.
 - The default reading model is the one used last; before that, the first whose name starts with
   `republic-recommended`, otherwise the first by name.
 - The GLOBALISE model (doi:[10.34894/HHM4TE](https://doi.org/10.34894/HHM4TE), CC-BY-4.0, see Licence and
@@ -194,10 +197,28 @@ Backup: copy the folder `settings` now and then to another disk or a USB stick. 
 - **Progress**: per collection in words and numbers, with a table of all books.
 - **Add**: add a book from a folder with scans, or download it from Tresoar (finding aid number and
   inventory number). Optionally the book goes straight into the reading queue.
+  Text of an earlier reading by Loghi or Transkribus can come along: PageXML files in a subfolder `page`, with
+  the same names as the scans. Those scans do not have to be read again. Is such a book in a folder of the
+  collection already, then "Take over the text" makes it searchable where it is; nothing is copied or replaced.
+  Only text in the lines of text regions can be taken over: a scan whose text is in a table is left to be read.
+  See also "Books that Loghi has read before".
 - **Queue**: the books that Loghi has to read, one at a time. Change the order, pause and resume,
   choose the reading model per book, set the number of threads, see the expected finishing time.
 - **Collections**: add, change and remove from the list, with a folder chooser. Removing from the
   list never deletes anything from the disk.
+
+## Books that Loghi has read before
+Did you work with Loghi before Loghi-studio? Then your books do not have to be read again:
+1. In the tab Collections, add a collection for the folder that holds the books: one sub-folder with scans (jpg files) for
+   every book, and in it the folder `page` that Loghi made.
+2. Loghi-studio says how many of the books have been read before. Choose "Go to taking over the text" (or open the
+   tab Add).
+3. Choose "Take over the text of all books", or one book at a time.
+
+It makes the text files in a folder `txt` next to `page`. After that the books can be searched, and the name finder
+looks at them. The scans are not copied, and nothing that is there already is replaced. Scans without text stay on
+the list to be read; with a reading model chosen at the top of the tab Add they go straight into the queue. You can
+stop the job; choose it again later for the other books.
 
 ## How the queue reads a book
 - A book is read in chunks of 20 scans (adjustable). Each chunk goes through the six Loghi steps in

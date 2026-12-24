@@ -34,7 +34,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 HERE = Path(__file__).resolve().parent
 PROJECTS = HERE.parent
 SETTINGS_DIR = Path(os.environ.get("LOGHI_STUDIO_SETTINGS", HERE / "settings"))
@@ -939,8 +939,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not local:               # folders on the disk are nobody's business outside
                     cols = [{k: v for k, v in c.items() if k not in ("root", "log", "hits", "index")} for c in cols]
                 return self.send_json(cols)
-            if not local and path in ("/api/browse", "/api/jobs", "/api/queue", "/api/queue/books", "/api/corrections/export",
-                                      "/api/health", "/api/update"):
+            if not local and path in ("/api/browse", "/api/jobs", "/api/queue", "/api/queue/books", "/api/books/text",
+                                      "/api/corrections/export", "/api/health", "/api/update"):
                 return self.send_json({"error": "not available here"}, 403)
             if path == "/api/browse":
                 return self.send_json(browse(q.get("path", "")))
@@ -956,6 +956,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({c["id"]: status(c["id"]) for c in COLL.public() if c["exists"]})
             if path == "/api/jobs":
                 return self.send_json(BOOKS.public())
+            if path == "/api/books/text":         # books with text of a reading outside this program (tab Add)
+                return self.send_json(BOOKS.with_text(q["c"]))
             if path == "/api/queue":
                 return self.send_json(QUEUE.public())
             if path == "/api/health":             # the check of the installation (tab Check)
@@ -1114,8 +1116,11 @@ class Handler(BaseHTTPRequestHandler):
                 if d.get("kind") == "tresoar":
                     job = BOOKS.add_tresoar(d.get("collection"), d.get("access"), d.get("inv"), d.get("book"),
                                             d.get("size", 2000), read)
+                elif d.get("kind") == "text":
+                    job = BOOKS.add_all_text(d.get("collection"), read) if d.get("all") is True \
+                        else BOOKS.add_text(d.get("collection"), d.get("book"), read)
                 else:
-                    job = BOOKS.add_folder(d.get("collection"), d.get("book"), d.get("path"), read)
+                    job = BOOKS.add_folder(d.get("collection"), d.get("book"), d.get("path"), read, bool(d.get("import_page")))
                 return self.send_json(job, 201)
             if path == "/api/queue" and method == "POST":
                 d = self.read_body()

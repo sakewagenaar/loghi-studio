@@ -23,13 +23,14 @@ import server  # noqa: E402
 import readqueue  # noqa: E402
 
 
-def page_xml(stem, text=None, lines=True):
+def page_xml(stem, text=None, lines=True, maker="laypa"):
     """PageXML as Loghi writes it: with a line and its text, a line without text, or no line at all."""
     line = ""
     if lines:
         eq = f'<TextEquiv conf="0.9"><Unicode>{text}</Unicode></TextEquiv>' if text else ""
         line = f'<TextRegion id="r1"><TextLine id="l1"><Coords points="1,1 9,1 9,9 1,9"/>{eq}</TextLine></TextRegion>'
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2013-07-15">'
+            f'<Metadata><Creator>{maker}</Creator></Metadata>'
             f'<Page imageFilename="{stem}.jpg" imageWidth="10" imageHeight="10">{line}</Page></PcGts>')
 
 
@@ -548,6 +549,343 @@ class ServerTest(unittest.TestCase):
         N.wake.clear()
         N.run("proef")
         self.assertEqual(self.call("/api/hits/summary?c=proef&strength=all")[1]["hits"], 0)
+
+    def test_add_book_with_the_text_of_an_earlier_reading(self):      # after pull request 3 of sakewagenaar
+        import shutil
+        B, src, dest = server.BOOKS, Path(TMP.name) / "bron_met_page", self.root / "met_tekst"
+        B.min_free_gb = 0
+        (src / "page").mkdir(parents=True)
+        for n in ("scan (1)", "000002", "000003", "000004", "000005"):
+            (src / f"{n}.jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        (src / "page" / "scan (1).xml").write_text(page_xml("scan (1)", "Eerste regel"), encoding="utf-8")
+        (src / "page" / "000002.XML").write_text(page_xml("000002", "Tweede regel"), encoding="utf-8")
+        (src / "page" / "000003.xml").write_text(page_xml("000003"), encoding="utf-8")             # lines, but never read
+        (src / "page" / "000004.xml").write_text("<alto><Page/></alto>", encoding="utf-8")         # no PageXML
+        body = {"collection": "proef", "kind": "folder", "book": "met_tekst", "path": str(src)}
+        def add(**extra):
+            code, job = self.call("/api/books", "POST", dict(body, **extra))
+            self.assertEqual(code, 201)
+            B.run_pending()
+            return self.call("/api/jobs")[1][0]
+        def clear():
+            shutil.rmtree(dest, ignore_errors=True)
+            server._vol_cache.clear()
+            server._indexes.pop("proef", None)
+        try:
+            add()                                                       # not asked for: only the scans
+            self.assertFalse((dest / "page").exists() or (dest / "txt").exists())
+            clear()
+            job = add(import_page=True)
+            self.assertEqual(job["state"], "done")
+            for part in ("5 scans copied.", "2 scans got the text of an earlier reading.", "For 2 scans the folder page has a file",
+                         "The other scans still have to be read."):
+                self.assertIn(part, job["message"])
+            self.assertEqual({f.name: f.read_text(encoding="utf-8") for f in (dest / "txt").glob("*")},
+                             {"scan_1.txt": "Eerste regel\n", "000002.txt": "Tweede regel\n"})
+            self.assertEqual(sorted(f.name for f in (dest / "page").glob("*")), ["000002.xml", "scan_1.xml"])
+            marker = readqueue.read_marker(dest)
+            self.assertEqual(sorted(marker["imported"]), ["000002", "scan_1"])
+            self.assertNotIn("models", marker)                          # nobody knows which model read it
+            self.assertEqual(readqueue.scan_state(dest)["todo"], ["000003", "000004", "000005"])
+            self.assertEqual(self.call("/api/search?c=proef&q=Tweede&mode=loose")[1]["total"], 1)
+            # broken off and added again: what has text here by now stays as it is
+            (dest / "txt" / "000002.txt").write_text("Beter gelezen\n", encoding="utf-8")
+            (dest / "page" / "000002.xml").write_text(page_xml("000002", "Beter gelezen"), encoding="utf-8")
+            (dest / "txt" / "scan_1.txt").unlink()
+            (dest / "page" / "scan_1.xml").write_text(page_xml("scan_1", "Al hier"), encoding="utf-8")
+            B.jobs[-1]["state"] = "stopped"
+            self.assertIn("1 scan got the text", add(import_page=True)["message"])
+            self.assertEqual((dest / "txt" / "000002.txt").read_text(encoding="utf-8"), "Beter gelezen\n")
+            self.assertEqual((dest / "txt" / "scan_1.txt").read_text(encoding="utf-8"), "Al hier\n")
+            self.assertIn("Beter gelezen", (dest / "page" / "000002.xml").read_text(encoding="utf-8"))
+            clear()
+            # with a reading model only the scans without text go into the queue; a book with all its text does not
+            job = add(import_page=True, read_model=self.queue_setup().models()[0])
+            self.assertIn("now in the reading queue", job["message"])
+            item = next(i for i in self.call("/api/queue")[1]["items"] if i["book"] == "met_tekst")
+            self.assertEqual(item["total"], 3)
+            self.call(f"/api/queue/{item['id']}", "DELETE")
+            clear()
+            for n in ("000003", "000004", "000005"):
+                (src / "page" / f"{n}.xml").write_text(page_xml(n, "Nog een regel"), encoding="utf-8")
+            server.NAMES.wake.clear()
+            job = add(import_page=True, read_model="m1")
+            self.assertIn("All scans of the book have text now (state: done).", job["message"])
+            self.assertNotIn("queue", job["message"])
+            self.assertTrue(server.NAMES.wake.is_set())                 # the name finder looks at the new text
+            v = next(v for v in self.call("/api/volumes?c=proef")[1] if v["name"] == "met_tekst")
+            self.assertEqual((v["state"], v["txt"]), ("done", 5))
+            clear()
+            shutil.rmtree(src / "page")
+            self.assertIn("There was no text to take over. The book is now in the list with the state to do.", add(import_page=True)["message"])
+        finally:
+            clear()
+            shutil.rmtree(src, ignore_errors=True)
+            server.NAMES.wake.clear()
+
+    def test_take_over_text_of_a_book_that_is_in_the_collection(self):
+        B, book = server.BOOKS, self.make_book("elders", 3)
+        self.addCleanup(self.drop_book, "elders")
+        listed = lambda: next((b for b in self.call("/api/books/text?c=proef")[1] if b["name"] == "elders"), None)
+        ask = lambda: self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "elders"})
+        self.assertIsNone(listed())
+        self.assertEqual(ask()[0], 400)                                 # nothing to take over
+        (book / "page").mkdir()
+        first = page_xml("000001", "Gelezen buiten dit programma")
+        (book / "page" / "000001.xml").write_text(first, encoding="utf-8")
+        (book / "page" / "000002.xml").write_text(page_xml("000002"), encoding="utf-8")
+        (book / "page" / "999999.xml").write_text(page_xml("999999", "Zonder scan"), encoding="utf-8")
+        self.assertEqual((listed()["pages"], listed()["scans"]), (2, 3))
+        self.assertEqual(ask()[0], 201)
+        self.assertIsNone(listed())                                     # on the list of jobs already
+        self.assertEqual(ask()[0], 400)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["kind"]), ("done", "text"))
+        self.assertIn("1 scan got the text of an earlier reading. For 1 scan the folder page has a file", job["message"])
+        self.assertEqual([f.name for f in (book / "txt").glob("*")], ["000001.txt"])
+        self.assertEqual((book / "page" / "000001.xml").read_text(encoding="utf-8"), first)
+        self.assertIsNone(listed())                                     # the file without text is not offered again ...
+        (book / "page" / "000002.xml").write_text(page_xml("000002", "Nu wel"), encoding="utf-8")
+        os.utime(book / "page" / "000002.xml", (1, 1))
+        self.assertEqual(listed()["pages"], 1)                          # ... until it changes
+        (book / "page" / "000003.xml").write_text(page_xml("000003", lines=False), encoding="utf-8")     # an empty page
+        ask()
+        B.run_pending()
+        self.assertIn("state: done", self.call("/api/jobs")[1][0]["message"])
+        self.assertTrue((book / "txt" / ".done").exists())
+        self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "../x"})[0], 400)
+        self.assertIn(self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "bestaat_niet"})[0], (400, 404))
+
+    def test_take_over_only_pages_that_were_read(self):
+        B, book = server.BOOKS, self.make_book("gemengd", 7)
+        self.addCleanup(self.drop_book, "gemengd")
+        page = book / "page"
+        page.mkdir()
+        def put(n, xml):
+            (page / f"{n:06d}.xml").write_text(xml, encoding="utf-8")
+        def take():
+            self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "gemengd"})[0], 201)
+            B.run_pending()
+            return self.call("/api/jobs")[1][0]
+        # a reading by Loghi that broke off after the first step: a file without lines for every scan
+        for n in range(1, 8):
+            put(n, page_xml(n, lines=False))
+        job = take()
+        self.assertEqual(job["state"], "done")
+        self.assertIn("There was no text to take over. For 7 scans the folder page has a file", job["message"])
+        self.assertEqual(list((book / "txt").glob("*")), [])
+        self.assertEqual(len(readqueue.scan_state(book)["todo"]), 7)
+        # finished: one page with an encoding nobody knows does not stop the others, and only the page without lines
+        # that Loghi itself looked at is an empty page
+        eq = "<TextEquiv><Unicode>12 gulden</Unicode></TextEquiv>"
+        cell = f'<TableRegion id="t"><TableCell id="c"><TextLine id="l9">{eq}</TextLine></TableCell></TableRegion></Page>'
+        put(1, page_xml(1, "x").replace("UTF-8", "x-onbekend", 1))
+        put(2, page_xml(2, lines=False))
+        put(3, page_xml(3, lines=False, maker="Transkribus"))                       # never transcribed
+        put(4, page_xml(4, lines=False).replace("</Page>", cell))                   # text in a table only
+        put(5, page_xml(5, "Kop boven de tabel").replace("</Page>", cell))          # part of the text in a table
+        put(6, page_xml(6, lines=False).replace("</Page>", f'<TextRegion id="r">{eq}</TextRegion></Page>'))
+        put(7, page_xml(7, "Gewone regel"))
+        for n in range(1, 8):
+            os.utime(page / f"{n:06d}.xml", (n, n))
+        job = take()
+        self.assertIn("2 scans got the text of an earlier reading. On 1 of them Loghi found no lines. "
+                      "For 5 scans the folder page has a file", job["message"])
+        self.assertEqual({f.name: f.read_text(encoding="utf-8") for f in (book / "txt").glob("*")},
+                         {"000002.txt": "\n", "000007.txt": "Gewone regel\n"})
+        self.assertEqual(readqueue.scan_state(book)["todo"], ["000001", "000003", "000004", "000005", "000006"])
+
+    def test_queue_and_taking_over_text_do_not_meet(self):
+        import shutil
+        B, Q, book, src = server.BOOKS, self.queue_setup(), self.make_book("samen", 2), Path(TMP.name) / "bron_samen"
+        old, B.min_free_gb = B._min_free, 0
+        self.addCleanup(self.drop_book, "samen")
+        self.addCleanup(shutil.rmtree, src, True)
+        self.addCleanup(setattr, B, "_min_free", old)
+        (book / "page").mkdir()
+        (book / "page" / "000001.xml").write_text(page_xml("000001", "Al gelezen"), encoding="utf-8")
+        put = lambda name="samen": self.call("/api/queue", "POST", {"collection": "proef", "books": [name], "model": "m1"})
+        self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "samen"})[0], 201)
+        code, answer = put()                                            # the job still has to begin
+        self.assertEqual((code, answer["error"]), (400, "Book samen is already being added."))
+        B.run_pending()
+        code, answer = put()
+        self.assertEqual((code, answer["added"][0]["total"]), (201, 1))
+        self.assertEqual(self.call("/api/books", "POST", {"collection": "proef", "kind": "text", "book": "samen"})[0], 400)
+        self.call(f"/api/queue/{answer['added'][0]['id']}", "DELETE")
+        # a folder with text that broke off is not taken up again while the queue has the book
+        src.mkdir()
+        (src / "000001.jpg").write_bytes(b"\xff\xd8" + bytes(2000))
+        body = {"collection": "proef", "kind": "folder", "book": "samen2", "path": str(src), "import_page": True}
+        self.addCleanup(self.drop_book, "samen2")
+        self.assertEqual(self.call("/api/books", "POST", body)[0], 201)
+        B.run_pending()
+        B.jobs[-1]["state"] = "stopped"
+        qid = put("samen2")[1]["added"][0]["id"]
+        code, answer = self.call("/api/books", "POST", body)
+        self.assertEqual((code, answer["error"]), (400, "Book samen2 is already in the queue."))
+        self.call(f"/api/queue/{qid}", "DELETE")
+        for name in ("nog_niet.", "..."):                               # Windows: the book nog_niet, the collection itself
+            self.assertEqual(self.call("/api/books", "POST", dict(body, book=name)), (400, {"error": "The name of the book may not end with a dot."}))
+        # one folder that cannot be opened does not hide the other books
+        (book / "page" / "000002.xml").write_text(page_xml("000002", "Ook gelezen"), encoding="utf-8")
+        self.make_book("dicht", 1)
+        self.addCleanup(self.drop_book, "dicht")
+        real = B._pages_without_text
+        def closed(d):
+            if d.name == "dicht":
+                raise PermissionError("no access")
+            return real(d)
+        B._pages_without_text = closed
+        self.addCleanup(B.__dict__.pop, "_pages_without_text", None)
+        self.assertIn("samen", [b["name"] for b in self.call("/api/books/text?c=proef")[1]])
+
+    def test_take_over_the_text_of_all_books(self):
+        B, Q = server.BOOKS, self.queue_setup()
+        old, B.min_free_gb = B._min_free, 0
+        self.addCleanup(setattr, B, "_min_free", old)
+        ask = lambda **k: self.call("/api/books", "POST", dict({"collection": "proef", "kind": "text", "all": True}, **k))
+        names = lambda: [b["name"] for b in self.call("/api/books/text?c=proef")[1]]
+        self.assertEqual(ask(), (400, {"error": "No book of this collection has text to take over."}))
+        books = {}
+        for name in ("alle1", "alle2", "alle3", "alle4"):
+            books[name] = self.make_book(name, 2)
+            self.addCleanup(self.drop_book, name)
+            (books[name] / "page").mkdir()
+            for n in (1, 2):
+                (books[name] / "page" / f"{n:06d}.xml").write_text(page_xml(n, f"Regel {n} van {name}"), encoding="utf-8")
+        (books["alle1"] / "page" / "000002.xml").write_text(page_xml(2, lines=False), encoding="utf-8")     # an empty page
+        (books["alle2"] / "page" / "000002.xml").unlink()                                                  # still to be read
+        self.assertEqual(names(), list(books))
+        self.assertEqual(self.call("/api/queue", "POST", {"collection": "proef", "books": ["alle4"], "model": "m1"})[0], 201)
+        qid = next(i["id"] for i in self.call("/api/queue")[1]["items"] if i["book"] == "alle4" and i["state"] == "waiting")
+        code, job = ask(read_model="m1")
+        self.assertEqual((code, job["books"], job["total"]), (201, ["alle1", "alle2", "alle3"], 3))         # not the book in the queue
+        self.assertEqual(names(), [])
+        self.assertEqual(ask()[0], 400)                                 # one job at a time
+        for body in ({"kind": "text", "book": "alle2"}, {"kind": "tresoar", "access": "13-07", "inv": 1, "book": "alle2"}):
+            self.assertEqual(self.call("/api/books", "POST", dict(body, collection="proef"))[1]["error"], "Book alle2 is already being added.")
+        self.assertEqual(self.call("/api/queue", "POST", {"collection": "proef", "books": ["alle3"], "model": "m1"})[0], 400)
+        # one book fails; the others are done all the same
+        real, seen = B._pages_without_text, {}
+        def broken(d):
+            if d.name == "alle3":                                       # what was done before is free for the queue again
+                seen.update({n: B.takes_text("proef", n) for n in books})
+                raise PermissionError("no access")
+            return real(d)
+        B._pages_without_text = broken
+        try:
+            B.run_pending()
+        finally:
+            del B._pages_without_text
+        self.assertEqual(seen, {"alle1": False, "alle2": False, "alle3": True, "alle4": False})
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["message"]), ("done",
+            "3 scans got the text of an earlier reading. On 1 of them Loghi found no lines. 1 book has text for all scans now (state: done). "
+            "1 book is now in the reading queue. 1 book could not be done. The first is book alle3: no access"))
+        self.assertTrue((books["alle1"] / "txt" / ".done").exists())
+        self.assertEqual([(i["book"], i["total"]) for i in self.call("/api/queue")[1]["items"] if i["book"] == "alle2"], [("alle2", 1)])
+        self.assertEqual(self.call("/api/search?c=proef&q=alle1&mode=loose")[1]["total"], 1)
+        for i in self.call("/api/queue")[1]["items"]:
+            if i["book"] in ("alle2", "alle4"):
+                self.call(f"/api/queue/{i['id']}", "DELETE")
+        self.assertEqual(names(), ["alle3", "alle4"])                   # the rest can be asked again
+        # stopped after the first book, and after a restart: it goes on with the next one and counts on
+        self.assertEqual(ask()[0], 201)
+        mine, keep = B.jobs[-1], B.save
+        def stop():
+            keep()
+            B.cancelled.add(mine["id"])
+        B.save = stop
+        try:
+            B.run_pending()
+        finally:
+            del B.save
+        self.assertEqual((mine["state"], mine["at"], names()), ("stopped", 1, ["alle4"]))
+        B.cancelled.discard(mine["id"])
+        mine["state"] = "running"
+        B.save()
+        again = type(B)(server, B.file.parent, min_free_gb=0)           # what a new start reads from jobs.json
+        again.run_pending()
+        self.assertEqual((again.jobs[-1]["state"], again.jobs[-1]["message"]), ("done",
+            "4 scans got the text of an earlier reading. 2 books have text for all scans now (state: done)."))
+        mine["state"] = "done"
+        server._vol_cache.pop("proef", None)
+        self.assertEqual(names(), [])
+
+    def test_messages_of_a_job_are_translated_to_the_end(self):
+        import shutil, subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node is not installed")
+        html = (Path(server.__file__).parent / "index.html").read_text(encoding="utf-8")
+        a, b = html.index("/*I18N*/"), html.index("function trLoose")
+        script = html[a:b] + html[b:html.index("\n}\n", b) + 3]
+        texts = ["Done: 5 scans copied. 2 got a name without spaces or brackets in the copy; the old names are in x.json in the "
+                 "book folder. The original folder was not changed. 5 scans got the text of an earlier reading. On 2 of them "
+                 "Loghi found no lines. All scans of the book have text now (state: done).",
+                 "Done: 5 scans copied. The original folder was not changed. 3 scans got the text of an earlier reading. "
+                 "For 2 scans the folder page has a file, but without text that can be taken over. The other scans still have to be read.",
+                 "3 scans got the text of an earlier reading. On 1 of them Loghi found no lines. 12 books have text for all scans now "
+                 "(state: done). 1 book is now in the reading queue. 2 books have scans that still have to be read. "
+                 "2 books could not be done. The first is book 0003: No space left",
+                 "Book 0001: done. 1 scan got the text of an earlier reading. For 1 scan the folder page has a file, but without "
+                 "text that can be taken over. The book is now in the reading queue."]
+        for lang in ("nl", "fy"):
+            code = (f"const store = {{ get: () => '{lang}' }};\n{script}\n"
+                    f"console.log(JSON.stringify([LANG].concat({json.dumps(texts)}.map(trLoose))));")
+            f = Path(TMP.name) / "vertaal.js"
+            f.write_text(code, encoding="utf-8")
+            r = subprocess.run([node, str(f)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 0, r.stderr[-800:])
+            used, *out = json.loads(r.stdout)
+            self.assertEqual(used, lang)
+            for t in out:
+                self.assertNotRegex(t, r"\b(the|scans? got|folder|been|have|still|found|done|books?)\b", t)
+
+    def test_reading_models_that_loghi_accepts(self):
+        import shutil, subprocess
+        Q, extra, far = self.queue_setup(), self.models / "nieuw", Path(TMP.name) / "elders_model"
+        extra.mkdir()
+        try:
+            (extra / "config.json").write_text("{}")
+            (extra / "model.keras").write_text("x")
+            self.assertEqual((readqueue.model_lacks(extra), Q.models()), ("charlist", ["m1", "m2"]))
+            (extra / "tokenizer.json").write_text(json.dumps({"0": "[PAD]", "1": "[UNK]", "2": "a", "3": "ſ"}), encoding="utf-8")
+            self.assertEqual((readqueue.model_lacks(extra), Q.models()), (None, ["m1", "m2", "nieuw"]))
+            self.assertIn("nieuw", self.call("/api/health?fresh=1")[1]["models"]["reading"])
+            Q.data["last_model"] = "nieuw"                              # the warning while correcting knows its characters
+            self.assertEqual(server.CORR.charset(), " aſ")
+            Q.data["last_model"] = "m1"
+            self.assertEqual(server.CORR.charset(), " abc")
+            Q.data["last_model"] = "nieuw"
+            good = (extra / "tokenizer.json").read_text(encoding="utf-8")
+            for other in ('{"version": "1.0", "added_tokens": [], "model": {"vocab": {"a": 0}}}', '["a", "b"]', "{}"):
+                (extra / "tokenizer.json").write_text(other, encoding="utf-8")
+                self.assertIsNone(server.CORR.charset(), other)         # not the form of Loghi: no warning, and no error
+            (extra / "tokenizer.json").write_text(good, encoding="utf-8")
+            # a model folder that is a link: its real place is handed to the container
+            here = f"{self.models.as_posix()}:/models"
+            self.assertEqual(readqueue.model_mount(self.models, "nieuw"), ["-v", here])
+            shutil.move(str(extra), str(far))
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(extra), str(far)], check=True, capture_output=True)
+            else:
+                os.symlink(far, extra)
+            self.assertIn("nieuw", Q.models())
+            mount = f"{Path(os.path.realpath(far)).as_posix()}:/models/nieuw"
+            self.assertEqual(readqueue.model_mount(self.models, "nieuw"), ["-v", mount])
+            steps = {s[1]: s[3] for s in readqueue.pipeline("nieuw", 2, self.models)}
+            self.assertEqual([k for k, o in steps.items() if mount in o], ["htr", "merge"])
+            self.assertEqual([k for k, o in steps.items() if here in o], ["lines"])
+        finally:
+            Q.data.pop("last_model", None)
+            if far.exists():
+                (os.rmdir if os.name == "nt" else os.unlink)(extra)     # the link only
+                shutil.rmtree(far)
+            else:
+                shutil.rmtree(extra)
 
     def test_add_book_from_folder(self):
         B = server.BOOKS
@@ -1106,12 +1444,13 @@ class ServerTest(unittest.TestCase):
                 break
             time.sleep(0.02)
         self.assertIn("Docker is not running", item()["message"])
-        E.busy, E.down = True, False
+        E.busy, E.down = "loghi-api", False
         for _ in range(200):
             if "another Loghi run" in item()["message"]:
                 break
             time.sleep(0.02)
         self.assertIn("another Loghi run", item()["message"])
+        self.assertIn("stop it with: docker stop loghi-api", item()["message"])
         self.assertEqual([c for c in E.calls if c[0] == "lines"], [])
         E.busy = False
         Q.wake.set()

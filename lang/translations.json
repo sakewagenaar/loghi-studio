@@ -2855,10 +2855,6 @@
   "nl": "geen config.json",
   "fy": "gjin config.json"
  },
- "no charlist.txt": {
-  "nl": "geen charlist.txt",
-  "fy": "gjin charlist.txt"
- },
  "{0} GB memory.": {
   "nl": "{0} GB geheugen.",
   "fy": "{0} GB ûnthâld."
@@ -3038,10 +3034,6 @@
  "no model.keras: an older format, convert it first": {
   "nl": "geen model.keras: een ouder formaat, zet het eerst om",
   "fy": "gjin model.keras: in âlder formaat, set it earst om"
- },
- "There is no reading model: a folder in the models folder with config.json, charlist.txt and model.keras.": {
-  "nl": "Er is geen leesmodel: een map in de modellenmap met config.json, charlist.txt en model.keras.",
-  "fy": "Der is gjin lêsmodel: in map yn de modellemap mei config.json, charlist.txt en model.keras."
  },
  "The scans are copied. The original folder stays as it is. A scan whose name has a space or a bracket gets a name without them in the copy.": {
   "nl": "De scans worden gekopieerd. De oorspronkelijke map blijft zoals hij is. Een scan met een spatie of haakje in de naam krijgt in de kopie een naam zonder.",
@@ -4106,5 +4098,165 @@
  "Loghi uses it for finding and reading the lines. This is experimental and has not been tested on a real card yet: compare the text of a few scans with what the processor makes of them.": {
   "nl": "Loghi gebruikt die voor het vinden en lezen van de regels. Dit is een proef en nog niet getest op een echte kaart: vergelijk de tekst van een paar scans met wat de processor ervan maakt.",
   "fy": "Loghi brûkt dy foar it finen en lêzen fan de rigels. Dit is in proef en noch net test op in echte kaart: ferlykje de tekst fan in pear scans mei wat de prosessor derfan makket."
+ },
+ "no tokenizer.json or charlist.txt": {
+  "nl": "geen tokenizer.json of charlist.txt",
+  "fy": "gjin tokenizer.json of charlist.txt"
+ },
+ "There is no reading model: a folder in the models folder with config.json, model.keras and tokenizer.json (or charlist.txt).": {
+  "nl": "Er is geen leesmodel: een map in de modellenmap met config.json, model.keras en tokenizer.json (of charlist.txt).",
+  "fy": "Der is gjin lêsmodel: in map yn de modellemap mei config.json, model.keras en tokenizer.json (of charlist.txt)."
+ },
+ "Also take over the text of an earlier reading": {
+  "nl": "Ook de tekst van een eerdere lezing overnemen",
+  "fy": "Ek de tekst fan in eardere lêzing oernimme"
+ },
+ "For scans that Loghi or Transkribus has read before: the text is then in a subfolder page, as PageXML files with the same names as the scans. Those scans do not have to be read again.": {
+  "nl": "Voor scans die Loghi of Transkribus al eerder heeft gelezen: de tekst staat dan in een submap page, als PageXML-bestanden met dezelfde namen als de scans. Die scans hoeven niet opnieuw gelezen te worden.",
+  "fy": "Foar scans dy't Loghi of Transkribus al earder lêzen hat: de tekst stiet dan yn in submap page, as PageXML-bestannen mei deselde nammen as de scans. Dy scans hoege net op 'e nij lêzen te wurden."
+ },
+ "Text that Loghi made outside Loghi-studio": {
+  "nl": "Tekst die Loghi buiten Loghi-studio heeft gemaakt",
+  "fy": "Tekst dy't Loghi bûten Loghi-studio makke hat"
+ },
+ "These books of the collection have been read before, but they cannot be searched yet. Loghi-studio can take over their text. Nothing in the folder is replaced. Is a reading model chosen above, then the scans without text go into the reading queue.": {
+  "nl": "Deze boeken van de collectie zijn al eens gelezen, maar je kunt er nog niet in zoeken. Loghi-studio kan de tekst overnemen. Er wordt niets in de map vervangen. Is hierboven een leesmodel gekozen, dan gaan de scans zonder tekst in de leeswachtrij.",
+  "fy": "Dizze boeken fan de kolleksje binne al ris lêzen, mar jo kinne der noch net yn sykje. Loghi-studio kin de tekst oernimme. Der wurdt neat yn de map ferfongen. Is hjirboppe in lêsmodel keazen, dan geane de scans sûnder tekst yn de lêswachtrige."
+ },
+ "Take over the text": {
+  "nl": "Tekst overnemen",
+  "fy": "Tekst oernimme"
+ },
+ "text for {0} of {1} scans": {
+  "nl": "tekst voor {0} van {1} scans",
+  "fy": "tekst foar {0} fan {1} scans"
+ },
+ "text in the book folder": {
+  "nl": "tekst in de boekmap",
+  "fy": "tekst yn de boekmap"
+ },
+ "Taking over the text: {0} of {1} scans.": {
+  "nl": "Tekst overnemen: {0} van {1} scans.",
+  "fy": "Tekst oernimme: {0} fan {1} scans."
+ },
+ "{0} scans got the text of an earlier reading.": {
+  "nl": "{0} scans kregen de tekst van een eerdere lezing.",
+  "fy": "{0} scans krigen de tekst fan in eardere lêzing."
+ },
+ "1 scan got the text of an earlier reading.": {
+  "nl": "1 scan kreeg de tekst van een eerdere lezing.",
+  "fy": "1 scan krige de tekst fan in eardere lêzing."
+ },
+ "There was no text to take over.": {
+  "nl": "Er was geen tekst om over te nemen.",
+  "fy": "Der wie gjin tekst om oer te nimmen."
+ },
+ "For {0} scans the folder page has a file, but without text that can be taken over.": {
+  "nl": "Voor {0} scans staat er in de map page wel een bestand, maar zonder tekst die over te nemen is.",
+  "fy": "Foar {0} scans stiet der yn de map page wol in bestân, mar sûnder tekst dy't oer te nimmen is."
+ },
+ "For 1 scan the folder page has a file, but without text that can be taken over.": {
+  "nl": "Voor 1 scan staat er in de map page wel een bestand, maar zonder tekst die over te nemen is.",
+  "fy": "Foar 1 scan stiet der yn de map page wol in bestân, mar sûnder tekst dy't oer te nimmen is."
+ },
+ "All scans of the book have text now (state: done).": {
+  "nl": "Alle scans van het boek hebben nu tekst (toestand: klaar).",
+  "fy": "Alle scans fan it boek hawwe no tekst (tastân: klear)."
+ },
+ "The other scans still have to be read.": {
+  "nl": "De andere scans moeten nog gelezen worden.",
+  "fy": "De oare scans moatte noch lêzen wurde."
+ },
+ "Book {0} has no text to take over.": {
+  "nl": "Boek {0} heeft geen tekst om over te nemen.",
+  "fy": "Boek {0} hat gjin tekst om oer te nimmen."
+ },
+ "It is the container {0}.": {
+  "nl": "Het is de container {0}.",
+  "fy": "It is de container {0}."
+ },
+ "If you do not need it, stop it with: docker stop {0}": {
+  "nl": "Heb je die niet nodig, stop hem dan met: docker stop {0}",
+  "fy": "Hawwe jo dy net nedich, stopje him dan mei: docker stop {0}"
+ },
+ "On {0} of them Loghi found no lines.": {
+  "nl": "Op {0} daarvan vond Loghi geen regels.",
+  "fy": "Op {0} dêrfan fûn Loghi gjin rigels."
+ },
+ "The name of the book may not end with a dot.": {
+  "nl": "De naam van het boek mag niet op een punt eindigen.",
+  "fy": "De namme fan it boek mei net op in punt einigje."
+ },
+ "Take over the text of all {0} books": {
+  "nl": "Tekst van alle {0} boeken overnemen",
+  "fy": "Tekst fan alle {0} boeken oernimme"
+ },
+ "Stop the job for {0}": {
+  "nl": "Stop de taak voor {0}",
+  "fy": "Stopje de taak foar {0}"
+ },
+ "Text of {0}: {1}. {2}": {
+  "nl": "Tekst van {0}: {1}. {2}",
+  "fy": "Tekst fan {0}: {1}. {2}"
+ },
+ "The job for {0} was put on the list of jobs.": {
+  "nl": "De taak voor {0} is op de takenlijst gezet.",
+  "fy": "De taak foar {0} is op de takelist set."
+ },
+ "Taking over the text: book {0} of {1}.": {
+  "nl": "Tekst overnemen: boek {0} van {1}.",
+  "fy": "Tekst oernimme: boek {0} fan {1}."
+ },
+ "Taking over the text: book {0} of {1}, {2} of {3} scans.": {
+  "nl": "Tekst overnemen: boek {0} van {1}, {2} van {3} scans.",
+  "fy": "Tekst oernimme: boek {0} fan {1}, {2} fan {3} scans."
+ },
+ "{0} books have text for all scans now (state: done).": {
+  "nl": "{0} boeken hebben nu tekst voor alle scans (toestand: klaar).",
+  "fy": "{0} boeken hawwe no tekst foar alle scans (tastân: klear)."
+ },
+ "1 book has text for all scans now (state: done).": {
+  "nl": "1 boek heeft nu tekst voor alle scans (toestand: klaar).",
+  "fy": "1 boek hat no tekst foar alle scans (tastân: klear)."
+ },
+ "{0} books are now in the reading queue.": {
+  "nl": "{0} boeken staan nu in de leeswachtrij.",
+  "fy": "{0} boeken steane no yn de lêswachtrige."
+ },
+ "1 book is now in the reading queue.": {
+  "nl": "1 boek staat nu in de leeswachtrij.",
+  "fy": "1 boek stiet no yn de lêswachtrige."
+ },
+ "{0} books have scans that still have to be read.": {
+  "nl": "{0} boeken hebben scans die nog gelezen moeten worden.",
+  "fy": "{0} boeken hawwe scans dy't noch lêzen wurde moatte."
+ },
+ "1 book has scans that still have to be read.": {
+  "nl": "1 boek heeft scans die nog gelezen moeten worden.",
+  "fy": "1 boek hat scans dy't noch lêzen wurde moatte."
+ },
+ "{0} books could not be done.": {
+  "nl": "Bij {0} boeken is het niet gelukt.",
+  "fy": "By {0} boeken is it net slagge."
+ },
+ "1 book could not be done.": {
+  "nl": "Bij 1 boek is het niet gelukt.",
+  "fy": "By 1 boek is it net slagge."
+ },
+ "The first is book {0}: {1}": {
+  "nl": "Het eerste is boek {0}: {1}",
+  "fy": "It earste is boek {0}: {1}"
+ },
+ "No book of this collection has text to take over.": {
+  "nl": "Geen boek van deze collectie heeft tekst om over te nemen.",
+  "fy": "Gjin boek fan dizze kolleksje hat tekst om oer te nimmen."
+ },
+ "Loghi has read {0} of this collection before. To search in it, take over the text first.": {
+  "nl": "Loghi heeft al eerder {0} van deze collectie gelezen. Om erin te zoeken, neem je eerst de tekst over.",
+  "fy": "Loghi hat al earder {0} fan dizze kolleksje lêzen. Om deryn te sykjen, nimme jo earst de tekst oer."
+ },
+ "Go to taking over the text": {
+  "nl": "Naar tekst overnemen",
+  "fy": "Nei tekst oernimme"
  }
 }

@@ -90,6 +90,7 @@ def work_dir(book):
     return Path(book) / WORK_DIR
 
 
+CHARSETS = ("tokenizer.json", "charlist.txt")     # Loghi looks in this order too
 MARKER = ".loghi-studio.json"
 LINE_MODEL = "baseline2"
 OPEN_STATES = ("waiting", "running")
@@ -130,6 +131,63 @@ def page_lines(xml):
                 out.append(u.text)
         out.append("")
     return lines, read, "\n".join(out).strip() + "\n"
+
+
+def page_text(xml):
+    """The plain text of a PageXML file that somebody else may have made; None when there is nothing to take over:
+    never read (only lines, no text), text outside the lines of a text region (a table), no PageXML, not to be opened.
+
+    "" is a page on which Loghi looked for lines (laypa is the maker of the file) and has none. That is an empty page
+    when the reading was finished, but a reading that broke off after the first step leaves such a file for every
+    scan. A page without lines from another program says nothing: Transkribus makes a file for every scan."""
+    try:
+        root = ET.parse(xml).getroot()
+        if not root.tag.endswith("}PcGts"):
+            return None
+        lines, read, text = page_lines(xml)
+    except (OSError, ET.ParseError, LookupError, ValueError):       # LookupError: an encoding that Python does not know
+        return None
+    ns = root.tag.split("}")[0] + "}"
+    if sum(1 for _ in root.iter(ns + "TextLine")) != lines or (lines and not read):
+        return None
+    if lines:
+        return text
+    if any((u.text or "").strip() for u in root.iter(ns + "Unicode")):
+        return None
+    return "" if (root.findtext(f"{ns}Metadata/{ns}Creator") or "").strip().lower() == "laypa" else None
+
+
+def model_lacks(folder):
+    """What keeps a folder from being a reading model: "config", "charlist", "keras", or None when it is one. The
+    characters are in tokenizer.json; charlist.txt is the older form, which Loghi still reads and then converts."""
+    p = Path(folder)
+    if not (p / "config.json").exists():
+        return "config"
+    if not any((p / f).exists() for f in CHARSETS):
+        return "charlist"
+    return None if (p / "model.keras").exists() else "keras"     # older formats must be converted first
+
+
+def model_chars(folder):
+    """The characters a reading model knows, from the same file as Loghi takes them."""
+    p = Path(folder) / CHARSETS[0]
+    if p.exists():
+        data = json.loads(p.read_text(encoding="utf-8"))
+        chars = {t for t in data.values() if isinstance(t, str) and len(t) == 1} if isinstance(data, dict) else set()
+        if not chars:
+            raise ValueError("This tokenizer.json is not in the form of Loghi.")
+        return chars
+    return set((Path(folder) / CHARSETS[1]).read_text(encoding="utf-8"))
+
+
+def model_mount(models_dir, name):
+    """Docker options that put a model at /models/<name>. A model folder may be a link to a folder elsewhere; such a
+    link leads nowhere inside a container, so then the folder it points to is handed over itself."""
+    here = Path(models_dir) / name
+    real = Path(os.path.realpath(here))
+    if real == Path(os.path.realpath(models_dir)) / name:
+        return ["-v", f"{Path(models_dir).as_posix()}:/models"]
+    return ["-v", f"{real.as_posix()}:/models/{name}"]
 
 
 def read_marker(book):
@@ -416,15 +474,15 @@ class DockerEngine:
                 return p.wait()
 
     def others(self):
-        """True while a Loghi container that was not started by Loghi-studio is running."""
+        """The name of a running Loghi container that was not started by Loghi-studio, or None."""
         rc, out = self._call("ps", "--format", "{{.Names}}\t{{.Image}}")
         if rc:
-            return False
+            return None
         for line in out.splitlines():
             name, _, image = line.partition("\t")
             if image.startswith("loghi/docker.") and not name.startswith(PREFIX):
-                return True
-        return False
+                return name
+        return None
 
     def run(self, name, image, opts, cmd, work, cpus, log):
         argv = [self.exe, "run", "--rm", "--name", name, f"--cpus={cpus}", *docker_user(), *opts,
@@ -462,7 +520,7 @@ class DockerEngine:
 def pipeline(model, cpus, models_dir, gpu=()):
     """The Loghi steps for one work folder: (step number, container suffix, image, docker options, command).
     `gpu`: the suffixes of the steps that run on the graphics card (from GPU_STEPS)."""
-    mod = ["-v", f"{Path(models_dir).as_posix()}:/models"]
+    mod, line_mod = model_mount(models_dir, model), model_mount(models_dir, LINE_MODEL)
     htr = (
         "find /work/tmp/imagesnippets -type f -name '*.png' > /work/tmp/lines.txt\n"
         "echo $(wc -l < /work/tmp/lines.txt) lines\n"
@@ -472,7 +530,7 @@ def pipeline(model, cpus, models_dir, gpu=()):
         "--inference_list /work/tmp/lines.txt --results_file /work/tmp/results.txt "
         f"--gpu {0 if 'htr' in gpu else -1} --output /work/tmp/output/ --beam_width 1")
     return [
-        (1, "lines", IMG_LAYPA, MEM + mod + (GPU_OPTS if "lines" in gpu else []),
+        (1, "lines", IMG_LAYPA, MEM + line_mod + (GPU_OPTS if "lines" in gpu else []),
          ["python", "run.py", "-c", f"/models/{LINE_MODEL}/config.yaml", "-i", "/work", "-o", "/work", "--opts",
           "MODEL.WEIGHTS", "", "TEST.WEIGHTS", f"/models/{LINE_MODEL}/model_best_mIoU.pth", "MODEL.DEVICE",
           "cuda" if "lines" in gpu else "cpu"]),
@@ -542,14 +600,12 @@ class Queue:
             os.replace(tmp, self.file)
 
     def models(self):
-        """Reading models in the models folder: sub-folders with config.json, charlist.txt and model.keras (Loghi
-        2.2.16 and newer only read model.keras; a model in the older format must be converted first)."""
+        """Reading models in the models folder: sub-folders with all that Loghi needs (see model_lacks)."""
         d = Path(self.data.get("models_dir") or "")
         out = []
         if d.is_dir():
             for e in sorted(os.scandir(d), key=lambda e: e.name):
-                if e.is_dir() and re.fullmatch(self.srv.NAME_RE, e.name) and (Path(e.path) / "config.json").exists() \
-                        and (Path(e.path) / "charlist.txt").exists() and (Path(e.path) / "model.keras").exists():
+                if e.is_dir() and re.fullmatch(self.srv.NAME_RE, e.name) and model_lacks(e.path) is None:
                     out.append(e.name)
         return out
 
@@ -743,8 +799,12 @@ class Queue:
             return None
 
     # ------------------------------------------------------------ changes from the interface
-    def add(self, cid, book, model=None, retry_skipped=False, enlarge=0):
+    def add(self, cid, book, model=None, retry_skipped=False, enlarge=0, job=None):
+        """`job` is the id of the job in the tab Add that puts its own book in the queue."""
         book_dir = self.srv.vol_path(cid, book)
+        jobs = getattr(self.srv, "BOOKS", None)
+        if jobs is not None and jobs.takes_text(cid, book, but=job):    # else its scans are read over the new text
+            raise ValueError(f"Book {book} is already being added.")
         models = self.models()
         model = model or self.default_model(models)
         if model not in models:
@@ -884,21 +944,22 @@ class Queue:
         """Wait until Docker runs and no other Loghi run is active."""
         while True:
             self._gate(it)
-            busy = "Waiting: another Loghi run (not started by Loghi-studio) is active on this computer."
+            def busy():
+                other = self.engine.others()
+                return other and ("Waiting: another Loghi run (not started by Loghi-studio) is active on this computer. "
+                                  f"It is the container {other}. If you do not need it, stop it with: docker stop {other}")
             problem = self.engine.available()
             self._docker = (time.time(), problem)
-            if not problem and self.engine.others():
-                problem, self._clear = busy, False
+            if not problem and (problem := busy()):
+                self._clear = False
             elif not problem and not self._clear:
                 self._set(it, step=None, message="Checking that no other Loghi run is active on this computer.")
                 end = time.time() + self.settle
                 while time.time() < end:
                     self.wake.wait(min(1, max(0.01, end - time.time())))
                     self._gate(it)
-                if self.engine.others():
-                    problem = busy
-                else:
-                    self._clear = True
+                problem = busy()
+                self._clear = not problem
             if not problem:
                 return
             self._set(it, step=None, message=problem)

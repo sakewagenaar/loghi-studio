@@ -3,6 +3,26 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
+## 1.4.0 (24 Dec 2026)
+Books and models that were there before Loghi-studio are easier to use. All of it comes from sakewagenaar, who tried
+Loghi-studio on Ubuntu with books read by Loghi itself (issue 1 and pull request 3). Thank you!
+
+- Add: with a folder of scans the text of an earlier reading can come along ("Also take over the text of an earlier
+  reading"): PageXML files in a subfolder `page`, as Loghi and Transkribus leave them. Scans that have text do not
+  have to be read again; with a reading model chosen, only the other scans go into the queue. A file without text that
+  can be taken over (never read, or with text in a table) leaves its scan to be read, and the message says how many
+  there were. A page without lines only counts as an empty page when Loghi itself looked at it in a finished reading.
+- Add: a book in a folder of the collection that Loghi has read outside Loghi-studio could be viewed, but not
+  searched. The part "Text that Loghi made outside Loghi-studio" lists such books (it is only there when there are any)
+  and makes the text files from the PageXML, for one book or for all of them at once. No scans are copied, and text that
+  is there already is never replaced. After adding a collection Loghi-studio says when there are such books in it.
+- Fixed: a reading model without `charlist.txt` was refused ("no charlist.txt"), although Loghi does not need that file
+  when there is a `tokenizer.json`. Now one of the two is enough.
+- A model folder may be a link to a folder somewhere else (README, "The models"), so models do not have to be copied.
+- Queue: "Waiting: another Loghi run ..." now names the container that is running and how to stop it.
+- Fixed: a message of several sentences in the tab Add is now translated to the end in Dutch and Frisian.
+- Fixed: the name of a book that is added may not end with a dot; Windows drops that dot, so it could be another book.
+
 ## 1.3.0 (24 Dec 2026)
 A Tresoar book whose first scan is missing can be added again, and there is an untested trial of reading on an
 NVIDIA graphics card, which is off until you switch it on.

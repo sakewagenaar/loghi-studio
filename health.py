@@ -209,9 +209,7 @@ class Health:
                 continue
             p = Path(e.path)
             why = None if re.fullmatch(self.srv.NAME_RE, e.name) else "name"
-            why = why or (None if (p / "config.json").exists() else "config")
-            why = why or (None if (p / "charlist.txt").exists() else "charlist")
-            why = why or (None if (p / "model.keras").exists() else "keras")
+            why = why or readqueue.model_lacks(p)
             (out["skipped"].append({"name": e.name, "why": why}) if why else out["reading"].append(e.name))
         out["default"] = q.default_model(q.models())
         return out

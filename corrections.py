@@ -485,14 +485,14 @@ class Corrections:
                 "backup": dict(self.backup_state) if self.auto_backup and self._repo()[0] else None}
 
     def charset(self):
-        """The characters the reading model knows (its charlist), or None when no model is at hand."""
+        """The characters the reading model knows (see readqueue.model_chars), or None when no model is at hand."""
+        import readqueue
         q = self.srv.QUEUE
         try:
             models = q.models()
             name = q.data.get("last_model") if q.data.get("last_model") in models else models[0]
-            chars = (Path(q.data["models_dir"]) / name / "charlist.txt").read_text(encoding="utf-8")
-            return "".join(sorted(set(chars) | {" "}))
-        except (AttributeError, IndexError, KeyError, OSError, UnicodeError):
+            return "".join(sorted(readqueue.model_chars(Path(q.data["models_dir"]) / name) | {" "}))
+        except (AttributeError, IndexError, KeyError, OSError, ValueError):
             return None
 
     # ------------------------------------------------------------ what to check next
