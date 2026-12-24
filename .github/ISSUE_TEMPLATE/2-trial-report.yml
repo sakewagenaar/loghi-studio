@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you! Loghi-studio was made on one computer, so every report from another one helps. English and Dutch are both fine, and only the first questions have to be answered.
+        Thank you! Loghi-studio was made on one computer, so every report from another one helps. English and Dutch are both fine, and only the questions with a star have to be answered.
 
         Do not add scans or text that you may not share.
   - type: input
@@ -27,8 +27,6 @@ body:
         - Mac with an M processor (Apple silicon)
         - Mac with an Intel processor
         - Something else
-    validations:
-      required: true
   - type: textarea
     id: how
     attributes:

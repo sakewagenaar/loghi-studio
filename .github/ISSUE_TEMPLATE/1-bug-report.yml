@@ -38,8 +38,6 @@ body:
         - Mac with an Intel processor
         - Server mode
         - Something else
-    validations:
-      required: true
   - type: dropdown
     id: part
     attributes:
