@@ -273,15 +273,21 @@ class Jobs:
 
     def _count(self, job):
         """Number of the last scan online (binary search with tiny images); 0 = not online, None = network trouble."""
-        first = None
+        # Scan 1 is sometimes missing at Tresoar (13-43 inv. 4, 7, 126 and 127 start at scan 2), so the first
+        # four scans are tried before a book is called "not online".
+        first = False
         for digits in (6, 5, 4):
             job["digits"] = digits
-            first = self._exists(job, 1)
-            if first is None:
-                return None
+            for scan in range(1, 5):
+                found = self._exists(job, scan)
+                if found is None:
+                    return None
+                if found:
+                    first = True
+                    break
             if first:
                 break
-        if first is False:
+        if not first:
             return 0
         lo, hi = 1, 2
         while self._near(job, hi):

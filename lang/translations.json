@@ -4042,5 +4042,69 @@
  "Pillow could not be replaced, probably because Loghi-studio has it in use. Stop Loghi-studio, give this command in a command window and start Loghi-studio again: python -m pip install --upgrade pillow": {
   "nl": "Pillow kon niet vervangen worden, waarschijnlijk omdat Loghi-studio het in gebruik heeft. Stop Loghi-studio, geef deze opdracht in een opdrachtvenster en start Loghi-studio opnieuw: python -m pip install --upgrade pillow",
   "fy": "Pillow koe net ferfongen wurde, wierskynlik om't Loghi-studio it yn gebrûk hat. Stopje Loghi-studio, jou dizze opdracht yn in kommandofinster en start Loghi-studio opnij: python -m pip install --upgrade pillow"
+ },
+ "Graphics card": {
+  "nl": "Grafische kaart",
+  "fy": "Grafyske kaart"
+ },
+ "{0} threads and the graphics card": {
+  "nl": "{0} draden en de grafische kaart",
+  "fy": "{0} triedden en de grafyske kaart"
+ },
+ "1 thread and the graphics card": {
+  "nl": "1 draad en de grafische kaart",
+  "fy": "1 tried en de grafyske kaart"
+ },
+ "The graphics card could not do step {0} of 6; it is done again with the processor.": {
+  "nl": "De grafische kaart kon stap {0} van 6 niet doen; de processor doet die stap opnieuw.",
+  "fy": "De grafyske kaart koe stap {0} fan 6 net dwaan; de prosessor docht dy stap op 'e nij."
+ },
+ "{0} with {1} GB": {
+  "nl": "{0} met {1} GB",
+  "fy": "{0} mei {1} GB"
+ },
+ "No NVIDIA card with a working driver was found. Loghi reads with the processor; that gives the same kind of text, but it is slower. Loghi cannot use cards of AMD or Intel.": {
+  "nl": "Er is geen NVIDIA-kaart met een werkend stuurprogramma gevonden. Loghi leest met de processor; dat geeft dezelfde soort tekst, maar het is langzamer. Kaarten van AMD of Intel kan Loghi niet gebruiken.",
+  "fy": "Der is gjin NVIDIA-kaart mei in wurkjend stjoerprogramma fûn. Loghi lêst mei de prosessor; dat jout itselde soarte tekst, mar it is stadiger. Kaarten fan AMD of Intel kin Loghi net brûke."
+ },
+ "Whether Loghi can use the card is known once Docker runs and the Loghi images are there.": {
+  "nl": "Of Loghi de kaart kan gebruiken, is bekend zodra Docker draait en de Loghi-images er zijn.",
+  "fy": "Oft Loghi de kaart brûke kin, is bekend sa gau't Docker draait en de Loghi-images der binne."
+ },
+ "The driver of the card is too old for Loghi, so Loghi reads with the processor. Install the newest driver from nvidia.com and choose Check again.": {
+  "nl": "Het stuurprogramma van de kaart is te oud voor Loghi, dus leest Loghi met de processor. Installeer het nieuwste stuurprogramma van nvidia.com en kies Opnieuw controleren.",
+  "fy": "It stjoerprogramma fan de kaart is te âld foar Loghi, dus lêst Loghi mei de prosessor. Ynstallearje it nijste stjoerprogramma fan nvidia.com en kies Op 'e nij kontrolearje."
+ },
+ "Docker cannot use the card, so Loghi reads with the processor. Install the NVIDIA Container Toolkit, restart Docker and choose Check again.": {
+  "nl": "Docker kan de kaart niet gebruiken, dus leest Loghi met de processor. Installeer de NVIDIA Container Toolkit, herstart Docker en kies Opnieuw controleren.",
+  "fy": "Docker kin de kaart net brûke, dus lêst Loghi mei de prosessor. Ynstallearje de NVIDIA Container Toolkit, start Docker opnij en kies Op 'e nij kontrolearje."
+ },
+ "Docker cannot use the card, so Loghi reads with the processor. Install the newest driver from nvidia.com, give the command wsl --update, make sure that Docker Desktop uses WSL 2 and choose Check again.": {
+  "nl": "Docker kan de kaart niet gebruiken, dus leest Loghi met de processor. Installeer het nieuwste stuurprogramma van nvidia.com, geef de opdracht wsl --update, zorg dat Docker Desktop WSL 2 gebruikt en kies Opnieuw controleren.",
+  "fy": "Docker kin de kaart net brûke, dus lêst Loghi mei de prosessor. Ynstallearje it nijste stjoerprogramma fan nvidia.com, jou de opdracht wsl --update, soargje dat Docker Desktop WSL 2 brûkt en kies Op 'e nij kontrolearje."
+ },
+ "Loghi failed on the card several times in a row, perhaps because the card has too little memory. That work is now done with the processor; no scans were lost. Check again gives the card a new chance.": {
+  "nl": "Loghi mislukte meerdere keren achter elkaar op de kaart, misschien omdat de kaart te weinig geheugen heeft. Dat werk doet de processor nu; er zijn geen scans verloren gegaan. Opnieuw controleren geeft de kaart een nieuwe kans.",
+  "fy": "Loghi mislearre ferskate kearen efterinoar op de kaart, miskien om't de kaart te min ûnthâld hat. Dat wurk docht de prosessor no; der binne gjin scans ferlern gien. Op 'e nij kontrolearje jout de kaart in nije kâns."
+ },
+ "Off: only the processor (default)": {
+  "nl": "Uit: alleen de processor (standaard)",
+  "fy": "Ut: allinnich de prosessor (standert)"
+ },
+ "On: use an NVIDIA card (experimental, not tested)": {
+  "nl": "Aan: een NVIDIA-kaart gebruiken (proef, niet getest)",
+  "fy": "Oan: in NVIDIA-kaart brûke (proef, net test)"
+ },
+ "Experimental: reading on a graphics card has not been tested yet on a computer that has one. That is why it is off. If you try it, compare the text of a few scans with what the processor makes of them. Only for NVIDIA cards.": {
+  "nl": "Proef: lezen op een grafische kaart is nog niet getest op een computer die er een heeft. Daarom staat het uit. Als je het probeert, vergelijk dan de tekst van een paar scans met wat de processor ervan maakt. Alleen voor kaarten van NVIDIA.",
+  "fy": "Proef: lêzen op in grafyske kaart is noch net test op in kompjûter dy't ien hat. Dêrom stiet it út. As jo it besykje, ferlykje dan de tekst fan in pear scans mei wat de prosessor derfan makket. Allinnich foar kaarten fan NVIDIA."
+ },
+ "The card is not used. Reading on a graphics card is experimental and has not been tested on a real card yet. To try it, switch it on in the tab Queue, under Settings.": {
+  "nl": "De kaart wordt niet gebruikt. Lezen op een grafische kaart is een proef en nog niet getest op een echte kaart. Wil je het proberen, zet het dan aan in het tabblad Wachtrij, onder Instellingen.",
+  "fy": "De kaart wurdt net brûkt. Lêzen op in grafyske kaart is in proef en noch net test op in echte kaart. Wolle jo it besykje, set it dan oan yn it ljepblêd Wachtrige, ûnder Ynstellings."
+ },
+ "Loghi uses it for finding and reading the lines. This is experimental and has not been tested on a real card yet: compare the text of a few scans with what the processor makes of them.": {
+  "nl": "Loghi gebruikt die voor het vinden en lezen van de regels. Dit is een proef en nog niet getest op een echte kaart: vergelijk de tekst van een paar scans met wat de processor ervan maakt.",
+  "fy": "Loghi brûkt dy foar it finen en lêzen fan de rigels. Dit is in proef en noch net test op in echte kaart: ferlykje de tekst fan in pear scans mei wat de prosessor derfan makket."
  }
 }

@@ -4,7 +4,7 @@ A local web application around [Loghi](https://github.com/knaw-huc/loghi), the h
 recognition software of the KNAW Humanities Cluster. It was made for 17th-century Frisian court,
 orphan and recess books, and it is built to be fully usable with a keyboard and a screen reader.
 
-Status: version 1.2 (19 December 2026). The interface is in English, Dutch and Frisian.
+Status: version 1.3 (24 December 2026). The interface is in English, Dutch and Frisian.
 
 Good to know:
 - It is not a product of, and not connected with, the KNAW Humanities Cluster, the makers of Loghi.
@@ -56,8 +56,19 @@ Loghi-studio holds no Loghi and no models. Reading books needs Docker, three Log
   Loghi images are made for Intel and AMD processors (linux/amd64) only, and the queue and the tab Check say
   so. On a Mac with an Intel processor it was never tried; the makers of Loghi say that Macs are not
   supported. Viewing, searching and correcting work on every Mac.
-- Reading runs on the processor (CPU) only. A graphics card is not used, also when the computer has one.
-  This is slow; the tab Queue shows the expected finishing time.
+- Reading runs on the processor (CPU), which is slow; the tab Queue shows the expected finishing time.
+- **Experimental, not tested: reading on an NVIDIA graphics card.** Finding and reading the lines should be much
+  faster on a card, but so far this was only tried with a pretended card, not on a computer that has one. That is
+  why it is **off** until you switch it on: tab Queue, Settings, "Graphics card". The tab Check then says whether
+  Docker can reach the card. The computer needs:
+  - Windows: the newest driver from NVIDIA, `wsl --update`, and Docker Desktop with the WSL 2 backend
+    ([Docker on graphics cards](https://docs.docker.com/desktop/features/gpu/));
+  - Linux: the driver of NVIDIA and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+
+  What the card cannot do (too little memory, a driver that fails) is done again with the processor, so no scan
+  is lost. What Loghi-studio cannot see is a card that reads worse than the processor: compare the text of a few
+  scans first. Loghi cannot use cards of AMD or Intel. Did you try it? A message under Issues on GitHub is very
+  welcome, also when it simply worked: which card, Windows or Linux, and whether the text was as good.
 - Disk: about 15 GB of download for the images (unpacked they take more), 0.6 GB for the two models below,
   and room for the books.
 - Memory: the queue starts the two heavy steps with `-m 16g --shm-size 8g`. These are upper limits, nothing

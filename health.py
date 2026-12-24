@@ -124,11 +124,11 @@ class Health:
         with self.lock:
             at, facts = self._kept
             if fresh or facts is None or time.time() - at > KEEP:
-                facts = self._facts()
+                facts = self._facts(fresh)
                 self._kept = (time.time(), facts)
             return dict(facts, pull=dict(self.pulling))
 
-    def _facts(self):
+    def _facts(self, fresh=False):
         srv, q = self.srv, self.queue
         engine = q.engine
         try:
@@ -158,6 +158,7 @@ class Health:
             "collections": dict(self._collections(cols), count=len(cols), missing=[c["title"] for c in cols if not c["exists"]]),
             "docker": info,
             "images": images,
+            "gpu": q.gpu(fresh),
             "models": self._models(),
             "disks": list(disks.values()),
             "memory": memory_total(),

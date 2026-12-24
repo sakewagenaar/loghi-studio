@@ -28,6 +28,12 @@ pixels wide, FamilySearch) enlarging cut lines into pieces: on six scans of Mena
 model gave 130 snippets of a line when enlarged twice against 43 at scan size, with the same confidence, and the
 line finder took four times as long (trial of 30 Nov 2026). So "enlarge": 1 reads a book again at the size of
 its scans, and "enlarge": "auto" chooses 1 or 2 from the size of the scans (suggest_enlarge).
+
+Graphics card (experimental, not tested on a real card yet): finding the lines and reading them can run on an NVIDIA
+card. The setting "gpu" is "off" (the default: no container is ever started with the card) or "auto" (use the card
+when a Loghi container can reach it, which is tried first). A step that fails on the card is done
+again with the processor, so a card that is too small or a driver that fails never costs a scan; a step that
+failed on the card GPU_TRIES chunks in a row stays on the processor until the card is checked again.
 """
 import hashlib
 import importlib.util
@@ -51,6 +57,14 @@ IMG_TOOL = f"loghi/docker.loghi-tooling:{LOGHI_VERSION}"
 BIN = "/src/loghi-tooling/minions/target/appassembler/bin"
 NS = "-use_2013_namespace"
 MEM = ["-m", "16g", "--shm-size", "8g"]
+GPU_OPTS = ["--gpus", "all"]        # all: with WSL 2 one card cannot be picked; Loghi then takes the first one
+GPU_STEPS = ("lines", "htr")        # the steps that can run on a graphics card; the others are Java, processor only
+GPU_KEEP = 600                      # seconds the answer about the graphics card is kept
+GPU_TRIES = 2                       # chunks in a row a step may fail on the card before it stays on the processor
+# TensorFlow takes the memory of the card in small steps; without this wide lines ran out of memory on a card of 8 GB
+# (found and tried by sakewagenaar on an RTX 5070 Laptop, pull request 2 on GitHub)
+GPU_MEMORY = "TF_FORCE_GPU_ALLOW_GROWTH=true TF_GPU_ALLOCATOR=cuda_malloc_async "
+SMI = ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]
 
 
 def _copy_code():
@@ -277,6 +291,17 @@ def docker_user():
     return ["--user", f"{os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
 
 
+def nvidia_cards(text):
+    """The cards in the answer of nvidia-smi (SMI): [{"name", "mem" in bytes or None}]."""
+    out = []
+    for line in text.splitlines():
+        name, comma, mem = line.rpartition(",")
+        if comma and name.strip():
+            mem = mem.strip()
+            out.append({"name": name.strip(), "mem": int(mem) * 1048576 if mem.isdigit() else None})
+    return out
+
+
 class DockerEngine:
     """Thin layer over the docker command line; replaced by a fake in the tests."""
 
@@ -326,6 +351,45 @@ class DockerEngine:
         version, arch, cpus, mem, ostype = parts
         return {"found": True, "running": True, "version": version, "arch": arch, "os": ostype,
                 "cpus": int(cpus) if cpus.isdigit() else None, "mem": int(mem) if mem.isdigit() else None}
+
+    def host_cards(self):
+        """The NVIDIA cards of this computer itself. None without the driver of NVIDIA, which brings nvidia-smi."""
+        exe = None if sys.platform == "darwin" else shutil.which("nvidia-smi")
+        if not exe:
+            return []
+        try:
+            r = subprocess.run([exe, *SMI], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                               creationflags=self.flags)
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        return nvidia_cards(r.stdout) if r.returncode == 0 else []
+
+    def gpu(self, probe=True):
+        """Can a Loghi container use a graphics card? {"state", "cards", "why"}, with state
+        - none: this computer has no NVIDIA card, or not its driver;
+        - unknown: there is a card, but it was not tried (probe=False), Docker does not run or the Loghi image is
+          not there yet;
+        - refused: there is a card, but the container could not be started with it (why: "driver", too old for
+          Loghi, or "docker", anything else);
+        - ok: a container of the reading image saw the card. That image is the stricter one about the driver."""
+        cards = self.host_cards()
+        if not cards:
+            return {"state": "none", "cards": [], "why": None}
+        if not probe or self.image_size(IMG_HTR) is None:
+            return {"state": "unknown", "cards": cards, "why": None}
+        name = f"{PREFIX}gpu-check"
+        try:
+            r = subprocess.run([self.exe, "run", "--rm", "--pull", "never", "--name", name, *GPU_OPTS,
+                                "--entrypoint", "nvidia-smi", IMG_HTR, *SMI], capture_output=True, text=True,
+                               timeout=90, stdin=subprocess.DEVNULL, creationflags=self.flags)
+        except (OSError, subprocess.TimeoutExpired):
+            self.kill(name)
+            return {"state": "refused", "cards": cards, "why": "docker"}
+        seen = nvidia_cards(r.stdout) if r.returncode == 0 else []
+        if seen:
+            return {"state": "ok", "cards": seen, "why": None}
+        old = "unsatisfied condition" in (r.stderr or "")
+        return {"state": "refused", "cards": cards, "why": "driver" if old else "docker"}
 
     def image_size(self, image):
         """Bytes of an image on this computer; None when it is not there (or Docker does not answer)."""
@@ -395,20 +459,23 @@ class DockerEngine:
                 self.kill(name)
 
 
-def pipeline(model, cpus, models_dir):
-    """The Loghi steps for one work folder: (step number, container suffix, image, docker options, command)."""
+def pipeline(model, cpus, models_dir, gpu=()):
+    """The Loghi steps for one work folder: (step number, container suffix, image, docker options, command).
+    `gpu`: the suffixes of the steps that run on the graphics card (from GPU_STEPS)."""
     mod = ["-v", f"{Path(models_dir).as_posix()}:/models"]
     htr = (
         "find /work/tmp/imagesnippets -type f -name '*.png' > /work/tmp/lines.txt\n"
         "echo $(wc -l < /work/tmp/lines.txt) lines\n"
+        f"{GPU_MEMORY if 'htr' in gpu else ''}"
         "TF_USE_LEGACY_KERAS=0 LD_PRELOAD=/usr/lib/$(arch)-linux-gnu/libtcmalloc_minimal.so.4 "
         f"python3 /src/loghi-htr/src/main.py --model /models/{model} --batch_size 32 "
         "--inference_list /work/tmp/lines.txt --results_file /work/tmp/results.txt "
-        "--gpu -1 --output /work/tmp/output/ --beam_width 1")
+        f"--gpu {0 if 'htr' in gpu else -1} --output /work/tmp/output/ --beam_width 1")
     return [
-        (1, "lines", IMG_LAYPA, MEM + mod,
+        (1, "lines", IMG_LAYPA, MEM + mod + (GPU_OPTS if "lines" in gpu else []),
          ["python", "run.py", "-c", f"/models/{LINE_MODEL}/config.yaml", "-i", "/work", "-o", "/work", "--opts",
-          "MODEL.WEIGHTS", "", "TEST.WEIGHTS", f"/models/{LINE_MODEL}/model_best_mIoU.pth", "MODEL.DEVICE", "cpu"]),
+          "MODEL.WEIGHTS", "", "TEST.WEIGHTS", f"/models/{LINE_MODEL}/model_best_mIoU.pth", "MODEL.DEVICE",
+          "cuda" if "lines" in gpu else "cpu"]),
         (2, "baselines", IMG_TOOL, [],
          [f"{BIN}/MinionExtractBaselines", "-input_path_image", "/work", "-input_path_png", "/work/page/",
           "-input_path_page", "/work/page/", "-output_path_page", "/work/page/",
@@ -417,7 +484,7 @@ def pipeline(model, cpus, models_dir):
          [f"{BIN}/MinionCutFromImageBasedOnPageXMLNew", "-input_path", "/work", "-outputbase",
           "/work/tmp/imagesnippets/", "-tmpdir", "/work/tmp", "-output_type", "png", "-channels", "4",
           "-threads", str(cpus), NS]),
-        (4, "htr", IMG_HTR, MEM + mod, ["bash", "-c", htr]),
+        (4, "htr", IMG_HTR, MEM + mod + (GPU_OPTS if "htr" in gpu else []), ["bash", "-c", htr]),
         (5, "merge", IMG_TOOL, mod,
          [f"{BIN}/MinionLoghiHTRMergePageXML", "-input_path", "/work/page", "-results_file",
           "/work/tmp/results.txt", "-config_file", f"/models/{model}/config.json",
@@ -448,11 +515,14 @@ class Queue:
         self.poll = 30              # seconds between checks while waiting for Docker or another run
         self.settle = 60            # another run must be absent this long (it has short gaps between its steps)
         self._clear = False         # True once no other Loghi run was seen for `settle` seconds
+        self.gpu_lock = threading.Lock()
+        self._gpu = (0.0, None)     # (when, what the engine said about the graphics card)
+        self.gpu_failed = {}        # step -> chunks in a row it failed on the card and worked with the processor
         self._docker = (0.0, None)  # (when, what Docker said) for the queue page; asked at most every DOCKER_KEEP s
         default_models = srv.PROJECTS / "loghi" / "models"
         self.data = {"paused": False, "cpus": max(1, (os.cpu_count() or 4) * 5 // 8), "cpus_night": 0,
                      "chunk": 20, "models_dir": str(default_models) if default_models.is_dir() else "",
-                     "min_free_gb": MIN_FREE_GB,
+                     "min_free_gb": MIN_FREE_GB, "gpu": "off",
                      "rate": None, "items": []}
         if self.file.exists():
             try:
@@ -496,6 +566,29 @@ class Queue:
             said = self.engine.available()
             self._docker = (time.time(), said)
         return said
+
+    def gpu(self, fresh=False):
+        """What is known about the graphics card, asked again after GPU_KEEP seconds. `fresh` (the button Check
+        again) also gives a card that failed a new chance. Switched off: only which card there is, nothing runs on it."""
+        with self.gpu_lock:
+            at, facts = self._gpu
+            if fresh or facts is None or facts["state"] == "unknown" or time.time() - at > GPU_KEEP:
+                facts = self.engine.gpu(self.data["gpu"] == "auto") if hasattr(self.engine, "gpu") else {"state": "none", "cards": [], "why": None}
+                self._gpu = (time.time(), facts)
+                if fresh:
+                    self.gpu_failed.clear()
+        return dict(facts, mode=self.data["gpu"], failing=self._gpu_failing())
+
+    def _gpu_failing(self):
+        return [s for s in GPU_STEPS if self.gpu_failed.get(s, 0) >= GPU_TRIES]
+
+    def gpu_steps(self, ask=True):
+        """The steps that run on the graphics card now. ask=False: only from what is known already (the page)."""
+        if self.data["gpu"] != "auto" or len(self._gpu_failing()) == len(GPU_STEPS):
+            return ()
+        facts = self.gpu() if ask else self._gpu[1]
+        failing = self._gpu_failing()
+        return tuple(s for s in GPU_STEPS if s not in failing) if facts and facts["state"] == "ok" else ()
 
     def line_model_ok(self):
         d = Path(self.data.get("models_dir") or "") / LINE_MODEL
@@ -618,7 +711,8 @@ class Queue:
             return {"paused": self.data["paused"], "items": items, "models": models, "problem": problem,
                     "default_model": default,
                     "rate": rate, "cpus_now": self.cpus_now(), "cpu_count": os.cpu_count() or 1,
-                    "settings": {k: self.data[k] for k in ("cpus", "cpus_night", "chunk", "models_dir", "min_free_gb")}}
+                    "gpu_in_use": bool(self.gpu_steps(ask=False)),
+                    "settings": {k: self.data[k] for k in ("cpus", "cpus_night", "chunk", "models_dir", "min_free_gb", "gpu")}}
 
     def books(self, cid):
         """Per book of a collection: what is still to be read (for the form 'add to the queue')."""
@@ -736,6 +830,8 @@ class Queue:
             return {"removed": n - len(self.data["items"])}
 
     def set_settings(self, data):
+        if "gpu" in data and data["gpu"] not in ("auto", "off"):
+            raise ValueError("gpu must be auto or off.")
         with self.lock:
             ncpu = os.cpu_count() or 1
             for key, lo, hi in (("cpus", 1, ncpu), ("cpus_night", 0, ncpu), ("chunk", 1, 200), ("min_free_gb", 1, 10000)):
@@ -752,6 +848,9 @@ class Queue:
                 if d and not Path(d).is_dir():
                     raise ValueError(f"This folder does not exist: {d}")
                 self.data["models_dir"] = str(Path(d)) if d else ""
+            if "gpu" in data and data["gpu"] != self.data["gpu"]:
+                self.data["gpu"] = data["gpu"]
+                self.gpu_failed.clear()
             name = self.container
             if "paused" in data:
                 self.data["paused"] = bool(data["paused"])
@@ -806,8 +905,40 @@ class Queue:
             self.wake.wait(self.poll)
             self.wake.clear()
 
-    def _read(self, it, book, stems, files, log, label):
-        """Run the Loghi steps on these scans. Returns (good stems, bad stems)."""
+    def _step(self, it, step, work, log):
+        """Run one Loghi step in its container. Returns the exit code; Stopped when the book was taken off the queue."""
+        num, suffix, image, opts, cmd = step
+        name = f"{PREFIX}{it['id']}-{suffix}"
+        with self.lock:
+            self.container = name
+        rc = self.engine.run(name, image, opts, cmd, work, self.cpus_now(), log)
+        with self.lock:
+            self.container = None
+        if it["id"] in self.cancelled:
+            raise Stopped()
+        return rc
+
+    @staticmethod
+    def _made(suffix, work, stems):
+        """Did a step on the graphics card leave what the next steps need?"""
+        if suffix == "lines":
+            return all((work / "page" / f"{s}.xml").exists() for s in stems)
+        results = work / "tmp" / "results.txt"
+        return results.exists() and results.stat().st_size > 0
+
+    @staticmethod
+    def _undo(suffix, work):
+        """Clear away what a step left half done, before it is run again with the processor."""
+        if suffix == "lines":
+            shutil.rmtree(work / "page", ignore_errors=True)
+        else:
+            (work / "tmp" / "results.txt").unlink(missing_ok=True)
+            shutil.rmtree(work / "tmp" / "output", ignore_errors=True)
+            (work / "tmp" / "output").mkdir(exist_ok=True)
+
+    def _read(self, it, book, stems, files, log, label, gpu=True):
+        """Run the Loghi steps on these scans, where possible on the graphics card (not with gpu=False).
+        Returns (good stems, bad stems, the step that failed or None)."""
         work = work_dir(book)
         shutil.rmtree(work, ignore_errors=True)
         (work / "tmp" / "imagesnippets").mkdir(parents=True)
@@ -820,19 +951,28 @@ class Queue:
             else:
                 shutil.copyfile(src, dst)
         failed_step = None
-        for num, suffix, image, opts, cmd in pipeline(it["model"], self.cpus_now(), self.data["models_dir"]):
+        on_card = self.gpu_steps() if gpu else ()
+        plain = pipeline(it["model"], self.cpus_now(), self.data["models_dir"])
+        for step, slow in zip(pipeline(it["model"], self.cpus_now(), self.data["models_dir"], on_card), plain):
+            num, suffix = step[:2]
             if num == 4 and not any((work / "tmp" / "imagesnippets").rglob("*.png")):
                 break               # no lines at all on these scans: nothing to read
             self._gate(it)
             self._set(it, step=num, message=f"Step {num} of 6, {STEPS[num]}: {label}.")
-            name = f"{PREFIX}{it['id']}-{suffix}"
-            with self.lock:
-                self.container = name
-            rc = self.engine.run(name, image, opts, cmd, work, self.cpus_now(), log)
-            with self.lock:
-                self.container = None
-            if it["id"] in self.cancelled:
-                raise Stopped()
+            rc = self._step(it, step, work, log)
+            if suffix in on_card:
+                if rc == 0 and self._made(suffix, work, stems):
+                    self.gpu_failed.pop(suffix, None)
+                elif self.engine.available():
+                    rc = rc or 1        # Docker itself is gone: that says nothing about the card
+                else:
+                    self._gate(it)
+                    self._set(it, message=f"The graphics card could not do step {num} of 6; it is done again with the processor.")
+                    self._undo(suffix, work)
+                    rc = self._step(it, slow, work, log)
+                    if rc == 0:         # the processor could do it, so it was the card
+                        self.gpu_failed[suffix] = self.gpu_failed.get(suffix, 0) + 1
+                    gpu = False         # and when neither can, the scan that causes it is looked for without the card
             if rc != 0:
                 failed_step = num
                 break
@@ -874,8 +1014,8 @@ class Queue:
             if len(stems) == 1:
                 return [], list(stems), failed_step
             half = len(stems) // 2      # a step failed: find the scan that causes it by halving
-            g1, b1, f1 = self._read(it, book, stems[:half], files, log, label)
-            g2, b2, f2 = self._read(it, book, stems[half:], files, log, label)
+            g1, b1, f1 = self._read(it, book, stems[:half], files, log, label, gpu)
+            g2, b2, f2 = self._read(it, book, stems[half:], files, log, label, gpu)
             return g1 + g2, b1 + b2, (f1 or f2 or failed_step) if not (g1 or g2) else None
         return good, bad, None
 
@@ -902,7 +1042,7 @@ class Queue:
                          else f"second try for {len(chunk)} scan{'s' if len(chunk) != 1 else ''}")
                 t0 = time.time()
                 try:
-                    good, bad, failed_step = self._read(it, book, chunk, files, log, label)
+                    good, bad, failed_step = self._read(it, book, chunk, files, log, label, gpu=bool(first))
                 except DockerGone:
                     continue            # _ready waits until Docker is back; the chunk is read again
                 streak = streak + 1 if failed_step and not good else 0
@@ -916,8 +1056,10 @@ class Queue:
                 todo = [s for s in todo if s not in good and tries.get(s, 0) < 2]
                 if good:
                     per = (time.time() - t0) / len(chunk)
-                    with self.lock:
-                        old = self.data.get("rate")
+                    on = "gpu" if self.gpu_steps(ask=False) else "cpu"
+                    with self.lock:     # the speed of the processor says nothing about that of the card
+                        old = self.data.get("rate") if self.data.get("rate_on", "cpu") == on else None
+                        self.data["rate_on"] = on
                         self.data["rate"] = per if not old else 0.7 * old + 0.3 * per
                 with self.lock:
                     it["done"] = total - len(todo)

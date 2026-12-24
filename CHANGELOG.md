@@ -3,6 +3,23 @@
 Version numbers: 0.x was beta (trial version). 1.0 came when adding, the queue and automatic starting worked and had been
 tested, on Windows and on Linux.
 
+## 1.3.0 (24 Dec 2026)
+A Tresoar book whose first scan is missing can be added again, and there is an untested trial of reading on an
+NVIDIA graphics card, which is off until you switch it on.
+
+- Fixed: adding a book from Tresoar: a book whose first scan is missing at Tresoar is no longer called "not online".
+  The first four scans are tried before that (Wonseradeel 13-43 inv. 4, 7, 126 and 127 start at scan 2). The
+  missing scan is named in the message, like any other gap in the numbering.
+- Experimental and not tested on a real card: reading on an NVIDIA graphics card. It is off by default; switch it
+  on in the tab Queue, under Settings, "Graphics card". While it is off nothing is started on the card and reading
+  works as in 1.2. When it is on, Loghi-studio tries whether a Loghi container can use the card, and if so finds
+  and reads the lines on it; cutting and merging stay on the processor. A step that fails on the card is done
+  again with the processor, and after two failures in a row that step stays there. The tab Check shows the card
+  and what to do when Docker cannot reach it. Compare the text of a few scans with that of the processor before
+  you rely on it. Reports from people with such a card are very welcome (Issues on GitHub).
+  Thanks to sakewagenaar, whose pull request 2 does much the same: from it come the two memory settings that a
+  laptop with an RTX 5070 (8 GB) needed. This version itself has not run on that laptop.
+
 ## 1.2.0 (19 Dec 2026)
 Loghi-studio can look for a new version and put it in place itself, and a book that broke off while it was
 added can be finished. The update button starts to work from this version on: coming from 1.1 or earlier,

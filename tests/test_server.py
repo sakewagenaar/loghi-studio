@@ -51,8 +51,19 @@ class FakeEngine:
         suffix, work = name.rsplit("-", 1)[1], Path(work)
         stems = sorted(f.stem for f in work.glob("*.jpg"))
         self.calls.append((suffix, stems, cpus))
+        card = "--gpus" in opts
+        self.on_card.append((suffix, card))
         if self.down:
             return 1
+        half = {"lines": work / "page" / "half.xml", "htr": work / "tmp" / "results.txt"}.get(suffix)
+        if half is not None and half.exists():
+            self.leftovers.append(suffix)
+        if card and suffix in self.card_fails:      # stops halfway
+            half.parent.mkdir(exist_ok=True)
+            half.write_text("half")
+            return 1
+        if card and suffix in self.card_lies:       # says that all went well, but leaves nothing behind
+            return 0
         if suffix == "lines":
             if self.fail & set(stems):
                 return 1
@@ -72,6 +83,8 @@ class FakeEngine:
                 for lid, text in re.findall(r'<TextLine id="([^"]+)">.*?<Unicode>(.*?)</Unicode>', xml.read_text(encoding="utf-8"), re.S):
                     (d / f"{xml.stem}-{lid}.png").write_bytes(b"png")
                     (d / f"{xml.stem}-{lid}.txt").write_text(text, encoding="utf-8")
+        elif suffix == "htr":
+            (work / "tmp" / "results.txt").write_text("read\n")
         elif suffix == "merge":
             for s in stems:
                 if s not in self.blank and s not in self.no_text:
@@ -92,6 +105,17 @@ class FakeEngine:
 
     def cleanup(self):
         self.events.append(("cleanup",))
+
+    card = "none"               # what gpu() says; card_fails, card_lies: steps that go wrong on the card
+    card_fails, card_lies, on_card = (), (), []
+    card_asked, leftovers = 0, []
+
+    def gpu(self, probe=True):
+        if not probe:           # switched off: only the name of the card, no container
+            return {"state": "none" if self.card == "none" else "unknown", "cards": [{"name": "NVIDIA Test 1", "mem": None}], "why": None}
+        self.card_asked += 1
+        cards = [] if self.card == "none" else [{"name": "NVIDIA Test 1", "mem": 8 * 10**9}]
+        return {"state": self.card, "cards": cards, "why": "driver" if self.card == "refused" else None}
 
     images = None               # name -> size in bytes; None: all three are there
     pull_fails = None           # an image whose download fails
@@ -667,6 +691,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((job["state"], job["message"]), ("failed", books.UNREACHABLE))
         self.assertFalse((self.root / "0084").exists())
         B.fetch = fake
+        # a book whose scan 1 is missing at Tresoar (13-43 inv. 4) is still online: it starts at scan 2
+        shelf["0085"] = {"online": 12, "gap": {1}}
+        self.assertEqual(self.call("/api/books", "POST", dict(add, inv=85))[0], 201)
+        B.run_pending()
+        job = self.call("/api/jobs")[1][0]
+        self.assertEqual((job["state"], job["total"], job["absent"]), ("done", 12, [1]))
+        self.assertEqual(len(list((self.root / "0085").glob("*.jpg"))), 11)
         # a copy from a folder that was stopped half-way goes on as well
         src = Path(TMP.name) / "bron_half"
         src.mkdir(exist_ok=True)
@@ -697,7 +728,7 @@ class ServerTest(unittest.TestCase):
         job = self.call("/api/jobs")[1][0]
         self.assertEqual((job["state"], job["done"]), ("done", 3))
         self.assertEqual(sorted(f.name for f in (self.root / "half_map").iterdir()), ["000001.jpg", "000002.jpg", "000003.jpg"])
-        for name in ("0081", "0083", "half_map"):
+        for name in ("0081", "0083", "0085", "half_map"):
             shutil.rmtree(self.root / name)
         server._vol_cache.clear()
 
@@ -887,6 +918,163 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(readqueue.read_marker(self.root / "qbad"), {})
         self.drop_book("qfail")
         self.drop_book("qbad")
+
+    def gpu_setup(self, card="ok", chunk=2):
+        Q, E = self.queue_setup(chunk), self.engine
+        E.card, E.card_fails, E.card_lies, E.on_card, E.card_asked, E.leftovers = card, (), (), [], 0, []
+        Q._gpu, Q.gpu_failed = (0.0, None), {}
+        self.assertEqual(Q.data["gpu"], "off")          # the default; these tests switch it on
+        Q.data["gpu"] = "auto"
+        def back():
+            E.card, E.card_fails, E.card_lies = "none", (), ()
+            Q._gpu, Q.gpu_failed = (0.0, None), {}
+            Q.data.update(gpu="off", rate=None, rate_on="cpu")
+        self.addCleanup(back)
+        return Q, E
+
+    def read_book(self, name, scans):
+        book = self.make_book(name, scans)
+        self.addCleanup(self.drop_book, name)
+        self.call("/api/queue", "POST", {"collection": "proef", "books": [name], "model": "m1"})
+        server.QUEUE.run_pending()
+        return book, self.call("/api/queue")[1]["items"][-1]
+
+    def test_graphics_card_is_used_when_it_works(self):
+        Q, E = self.gpu_setup()
+        self.assertFalse(self.call("/api/queue")[1]["gpu_in_use"])      # the page never waits for the card
+        self.assertEqual(E.card_asked, 0)
+        Q.data.update(rate=99.0, rate_on="cpu")
+        _, it = self.read_book("gpu1", 4)
+        self.assertEqual((it["state"], it["failed"]), ("done", []))
+        self.assertEqual({(s, c) for s, c in E.on_card}, {("lines", True), ("baselines", False), ("cut", False),
+                                                          ("htr", True), ("merge", False), ("order", False)})
+        self.assertEqual(E.card_asked, 1)                               # asked once, not for every chunk
+        q = self.call("/api/queue")[1]
+        self.assertTrue(q["gpu_in_use"])
+        self.assertLess(q["rate"], 20)                                  # the speed of the processor does not count
+        # off in the settings; anything else is refused
+        self.assertEqual(self.call("/api/queue/settings", "PUT", {"gpu": "yes"})[0], 400)
+        code, q = self.call("/api/queue/settings", "PUT", {"gpu": "off"})
+        self.assertEqual((code, q["settings"]["gpu"], q["gpu_in_use"]), (200, "off", False))
+        E.on_card = []
+        self.assertEqual(self.read_book("gpu2", 2)[1]["state"], "done")
+        self.assertFalse(any(c for _, c in E.on_card))
+        # a card that Docker cannot reach
+        self.call("/api/queue/settings", "PUT", {"gpu": "auto"})
+        E.card, Q._gpu, E.on_card = "refused", (0.0, None), []
+        self.assertEqual(self.read_book("gpu3", 2)[1]["state"], "done")
+        self.assertFalse(any(c for _, c in E.on_card))
+        h = self.call("/api/health?fresh=1")[1]["gpu"]
+        self.assertEqual((h["state"], h["why"], h["mode"], h["failing"]), ("refused", "driver", "auto", []))
+
+    def test_graphics_card_is_left_alone_until_it_is_switched_on(self):
+        Q, E = self.gpu_setup()
+        Q.data["gpu"] = "off"
+        self.assertEqual(self.read_book("gpu_off", 2)[1]["state"], "done")
+        self.assertFalse(any(c for _, c in E.on_card))
+        h = self.call("/api/health?fresh=1")[1]["gpu"]
+        self.assertEqual((h["state"], h["mode"]), ("unknown", "off"))
+        self.assertEqual(E.card_asked, 0)               # not by the queue and not by the check either
+        code, q = self.call("/api/queue/settings", "PUT", {"cpus": 1})
+        self.assertEqual((code, q["settings"]["gpu"]), (200, "off"))        # another setting does not switch it on
+        self.call("/api/queue/settings", "PUT", {"gpu": "auto"})
+        self.assertEqual(self.read_book("gpu_on", 2)[1]["state"], "done")   # at once, not after GPU_KEEP seconds
+        self.assertEqual({s for s, c in E.on_card if c}, {"lines", "htr"})
+
+    def test_graphics_card_that_fails_costs_no_scan(self):
+        Q, E = self.gpu_setup()
+        for how in ("card_fails", "card_lies"):
+            E.card_fails, E.card_lies, E.on_card = (), (), []
+            Q.gpu_failed.clear()
+            setattr(E, how, ("htr",))
+            book, it = self.read_book("gpu_" + how, 6)
+            self.assertEqual((it["state"], it["failed"]), ("done", []))
+            self.assertEqual(len(list((book / "txt").glob("*.txt"))), 6)
+            # reading goes wrong on the card twice and then stays on the processor; the lines are still found on it
+            self.assertEqual([c for s, c in E.on_card if s == "htr"], [True, False, True, False, False], how)
+            self.assertEqual([c for s, c in E.on_card if s == "lines"], [True] * 3)
+            self.assertEqual(Q.gpu()["failing"], ["htr"])
+        self.assertEqual(self.call("/api/health?fresh=1")[1]["gpu"]["failing"], [])     # a new chance
+        for how in ("card_fails", "card_lies"):
+            E.card_fails, E.card_lies, E.on_card = (), (), []
+            Q.gpu_failed.clear()
+            setattr(E, how, ("lines",))
+            self.assertEqual(self.read_book("gpu_lines_" + how, 2)[1]["failed"], [])
+            self.assertEqual([c for s, c in E.on_card if s == "lines"], [True, False])
+        self.assertEqual(E.leftovers, [])               # what the card left half done was cleared away
+        # a scan that fails everywhere is found with the processor, and the card is not blamed for it
+        E.card_lies, E.fail, E.on_card = (), {"000003"}, []
+        Q.gpu_failed.clear()
+        _, it = self.read_book("gpu_scan", 4)
+        self.assertEqual((it["state"], it["failed"]), ("done", ["000003"]))
+        self.assertEqual(Q.gpu_failed, {})
+        # Docker that stops is not the fault of the card
+        E.fail, E.down, E.card_fails, E.on_card = set(), False, (), []
+        run, stopped = E.run, []
+        def spy(name, *a):
+            if name.endswith("-lines") and not stopped:
+                stopped.append(1)
+                E.down = True
+                Q.poll, old = 0.01, Q.poll
+                threading.Timer(0.3, lambda: (setattr(E, "down", False), setattr(Q, "poll", old), Q.wake.set())).start()
+                return 1
+            return run(name, *a)
+        E.run = spy
+        try:
+            self.assertEqual(self.read_book("gpu_down", 2)[1]["failed"], [])
+        finally:
+            del E.run
+        self.assertEqual(Q.gpu_failed, {})
+        self.assertEqual([c for s, c in E.on_card if s == "lines"], [True])     # not tried with the processor in between
+
+    def test_what_docker_says_about_the_graphics_card(self):
+        import subprocess
+        d = readqueue.DockerEngine()
+        d.exe = "docker"
+        which, run = readqueue.shutil.which, readqueue.subprocess.run
+        said = {"host": (0, "NVIDIA GeForce RTX 4070, 12282\n", ""), "image": (0, "123\n", ""), "card": (0, "NVIDIA GeForce RTX 4070, 12282\n", "")}
+        seen = []
+        def fake(argv, **k):
+            seen.append(argv)
+            key = "host" if argv[0] == "nvidia-smi" else "image" if "inspect" in argv else "card" if "run" in argv else "other"
+            if said.get(key) == "slow":
+                raise subprocess.TimeoutExpired(argv, 1)
+            return subprocess.CompletedProcess(argv, *said.get(key, (0, "", "")))
+        try:
+            readqueue.shutil.which = lambda n: n
+            readqueue.subprocess.run = fake
+            readqueue.sys, rsys = __import__("types").SimpleNamespace(platform="linux"), readqueue.sys
+            g = d.gpu()
+            self.assertEqual((g["state"], g["cards"]), ("ok", [{"name": "NVIDIA GeForce RTX 4070", "mem": 12282 * 1048576}]))
+            argv = next(a for a in seen if "run" in a)
+            self.assertEqual(argv[argv.index("--pull") + 1], "never")       # checking never starts a download
+            self.assertEqual(argv[argv.index("--gpus") + 1], "all")
+            seen.clear()
+            self.assertEqual((d.gpu(probe=False)["state"], len(d.gpu(probe=False)["cards"])), ("unknown", 1))
+            self.assertFalse([a for a in seen if a[0] != "nvidia-smi"])     # switched off: Docker is not asked
+            said["card"] = (125, "", "nvidia-container-cli: requirement error: unsatisfied condition: cuda>=12.8, please update your driver")
+            self.assertEqual((d.gpu()["state"], d.gpu()["why"]), ("refused", "driver"))
+            said["card"] = (125, "", "could not select device driver \"\" with capabilities: [[gpu]]")
+            self.assertEqual((d.gpu()["state"], d.gpu()["why"]), ("refused", "docker"))
+            said["card"] = "slow"
+            self.assertEqual(d.gpu()["state"], "refused")
+            self.assertEqual(seen[-1][1:3], ["rm", "-f"])                   # the container that hangs is removed
+            said["image"] = (1, "", "")
+            self.assertEqual(d.gpu()["state"], "unknown")
+            said["host"] = (9, "NVIDIA-SMI has failed", "")
+            self.assertEqual(d.gpu()["state"], "none")
+            seen.clear()
+            readqueue.shutil.which = lambda n: None
+            self.assertEqual((d.gpu()["state"], seen), ("none", []))        # no driver: Docker is not even asked
+        finally:
+            readqueue.shutil.which, readqueue.subprocess.run, readqueue.sys = which, run, rsys
+        self.assertEqual(readqueue.nvidia_cards("Orin, [N/A]\nrubbish\n"), [{"name": "Orin", "mem": None}])
+        for gpu, device, number in (((), "cpu", "--gpu -1 "), (("lines", "htr"), "cuda", "--gpu 0 ")):
+            steps = {s[1]: s for s in readqueue.pipeline("m1", 4, "/m", gpu)}
+            self.assertEqual(steps["lines"][4][-1], device)
+            self.assertIn(number, steps["htr"][4][-1])
+            self.assertEqual("\nTF_FORCE_GPU_ALLOW_GROWTH=true TF_GPU_ALLOCATOR=cuda_malloc_async TF_USE" in steps["htr"][4][-1], bool(gpu))
+            self.assertEqual([s for s in steps if "--gpus" in steps[s][3]], list(gpu))
 
     def test_queue_order_pause_and_waiting(self):
         import time
